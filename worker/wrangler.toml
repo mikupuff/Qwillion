@@ -22,6 +22,21 @@ ALLOWED_ORIGINS = "https://mikupuff.github.io,http://localhost:8787,http://127.0
 # (IANA name, e.g. America/New_York, America/Los_Angeles, Europe/London.)
 RELEASE_TZ = "America/Chicago"
 
-# Secret (not in this file): DEV_PASSWORD
-#   local:  worker/.dev.vars  ->  DEV_PASSWORD=...
-#   live:   npx wrangler secret put DEV_PASSWORD
+# Rate limits per network (key chosen in src/index.js). period is 10 or 60 s.
+[[ratelimits]]
+name = "ANSWER_LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "LOGIN_LIMITER"
+namespace_id = "1002"
+simple = { limit = 5, period = 60 }
+
+# Daily cleanup of short-lived tables (see scheduled() in src/index.js).
+[triggers]
+crons = ["17 10 * * *"]
+
+# Secrets (not in this file): DEV_PASSWORD, IP_SALT (random, for hashing network addresses)
+#   local:  worker/.dev.vars  ->  DEV_PASSWORD=...  and  IP_SALT=...
+#   live:   npx wrangler secret put DEV_PASSWORD   (and IP_SALT)

@@ -23,6 +23,13 @@
 //
 // Dev tokens are stateless: "<expiry ms>.<HMAC-SHA256 of expiry>", keyed off
 // DEV_PASSWORD, so changing the password logs everyone out.
+//
+// Abuse limits: POSTs must be JSON and, from a browser, come from an allowed
+// origin (so other sites can't make their visitors post). Answers and logins
+// are rate-limited per network (an IPv4 address, or an IPv6 /64). Network
+// addresses are only ever stored as an HMAC keyed by the IP_SALT secret.
+// Per-day pick counts are kept as running totals, so reading them costs the
+// same however many people play.
 
 import { isValidAnswer } from "./game.js";
 
@@ -36,8 +43,24 @@ const LOGIN_MAX_FAILURES = 10;
 // Most players one network address can answer as, per day. Generous, because
 // a whole dorm or campus can share one address.
 const MAX_PLAYERS_PER_IP_PER_DAY = 20;
+// Wrong dev passwords from everywhere combined, per LOGIN_WINDOW_MS, before
+// logins pause (backs up the per-network limit against address rotation).
+const LOGIN_MAX_FAILURES_TOTAL = 50;
+// How long a worker instance reuses /api/daily/current before asking D1 again.
+const CURRENT_CACHE_MS = 30 * 1000;
 
 export default {
+  // Daily cleanup (cron in wrangler.toml): the per-network table is only
+  // needed for today and yesterday, login failures only for a few minutes.
+  // Answers and pick totals are kept for good.
+  async scheduled(event, env) {
+    const yesterday = addDays(releaseToday(env), -1);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM ip_players WHERE date < ?").bind(yesterday),
+      env.DB.prepare("DELETE FROM login_failures WHERE at <= ?").bind(Date.now() - LOGIN_WINDOW_MS),
+    ]);
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {
@@ -62,6 +85,17 @@ async function route(request, env, url) {
   const path = url.pathname;
   const method = request.method;
 
+  if (method === "POST") {
+    // Browsers can only send JSON cross-site after a CORS preflight, which
+    // only allowed origins pass; and a browser POST from any other origin is
+    // refused outright.
+    if (!(request.headers.get("Content-Type") || "").toLowerCase().startsWith("application/json")) {
+      return json(415, { error: "Send JSON." });
+    }
+    const origin = request.headers.get("Origin");
+    if (origin && !allowedOrigins(env).includes(origin)) return json(403, { error: "Origin not allowed." });
+  }
+
   if (path === "/api/dev/login" && method === "POST") return login(request, env);
 
   // A token that's sent but expired or wrong is an error, not an anonymous
@@ -81,13 +115,19 @@ async function route(request, env, url) {
   if (path === "/api/daily/current" && method === "GET") {
     // Today's daily (release timezone), else the newest one before it. The
     // player's own clock doesn't matter, so a wrong clock can't unlock one early.
+    // Each worker instance reuses the answer for CURRENT_CACHE_MS.
     const today = releaseToday(env);
+    if (currentCache && currentCache.today === today && Date.now() - currentCache.at < CURRENT_CACHE_MS) {
+      return json(200, currentCache.body);
+    }
     const row = await env.DB.prepare("SELECT date, questions FROM dailies WHERE date <= ? ORDER BY date DESC LIMIT 1")
       .bind(today).first();
     if (!row) return json(404, { error: "No daily published." });
     const questions = JSON.parse(row.questions);
     const { picks, runs } = await dayPicks(env, row.date, questions);
-    return json(200, { date: row.date, questions, isToday: row.date === today, today, releaseTimeZone: releaseTz(env), picks, runs });
+    const body = { date: row.date, questions, isToday: row.date === today, today, releaseTimeZone: releaseTz(env), picks, runs };
+    currentCache = { today, at: Date.now(), body };
+    return json(200, body);
   }
 
   if (path === "/api/answers" && method === "POST") return recordAnswer(request, env);
@@ -97,6 +137,7 @@ async function route(request, env, url) {
     const body = await readJson(request);
     const error = validateGame(body);
     if (error) return json(400, { error });
+    currentCache = null;
     const publishedAt = new Date().toISOString();
     await env.DB.prepare(
       "INSERT INTO dailies (date, questions, published_at) VALUES (?1, ?2, ?3) " +
@@ -106,6 +147,7 @@ async function route(request, env, url) {
   }
 
   const m = path.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);
+  if (m && !isRealDate(m[1])) return json(404, { error: "No daily for that date." });
   if (m && method === "GET") {
     const date = m[1];
     if (date > releaseToday(env) && !(await isDev(request, env))) return json(404, { error: "No daily for that date." });
@@ -116,6 +158,7 @@ async function route(request, env, url) {
   if (m && method === "DELETE") {
     if (!(await isDev(request, env))) return json(401, { error: "Not logged in to dev mode." });
     await env.DB.prepare("DELETE FROM dailies WHERE date = ?").bind(m[1]).run();
+    currentCache = null;
     return json(200, { ok: true });
   }
 
@@ -132,25 +175,33 @@ function questionKey(spec) {
   return JSON.stringify(out);
 }
 
-// One day's answers: for each question {pokemonId: times picked that day},
-// and runs = players who answered every question that day.
+let currentCache = null;
+
+// One day's numbers, from the running totals: for each question
+// {pokemonId: times picked that day}, and runs = players who answered every
+// question that day.
 async function dayPicks(env, date, questions) {
   const keys = questions.map(questionKey);
   const [counts, finished] = await env.DB.batch([
-    env.DB.prepare("SELECT question, pokemon_id, COUNT(*) AS n FROM answers WHERE date = ? GROUP BY question, pokemon_id")
-      .bind(date),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM (SELECT player FROM answers WHERE date = ? GROUP BY player HAVING COUNT(*) >= ?)")
-      .bind(date, new Set(keys).size),
+    env.DB.prepare("SELECT question, pokemon_id, count FROM day_picks WHERE date = ? AND pokemon_id > 0").bind(date),
+    env.DB.prepare("SELECT runs FROM day_runs WHERE date = ?").bind(date),
   ]);
   const byKey = {};
-  for (const r of counts.results) (byKey[r.question] ||= {})[r.pokemon_id] = r.n;
-  return { picks: keys.map((k) => byKey[k] || {}), runs: finished.results[0].n };
+  for (const r of counts.results) (byKey[r.question] ||= {})[r.pokemon_id] = r.count;
+  return { picks: keys.map((k) => byKey[k] || {}), runs: finished.results[0]?.runs || 0 };
 }
 
 async function recordAnswer(request, env) {
+  if (!env.IP_SALT) return json(503, { error: "Answers aren't being recorded right now." });
+  const network = networkOf(request);
+  if (env.ANSWER_LIMITER && !(await env.ANSWER_LIMITER.limit({ key: network })).success) {
+    return json(429, { error: "Slow down." });
+  }
   const body = (await readJson(request)) || {};
   const { date, question, pokemonId, player } = body;
-  if (typeof date !== "string" || !DATE_RE.test(date) || date > releaseToday(env) ||
+  // Only today's daily, or yesterday's for a game started before midnight.
+  const today = releaseToday(env);
+  if (typeof date !== "string" || (date !== today && date !== addDays(today, -1)) ||
       !Number.isInteger(question) || question < 0 || question >= GAME_LENGTH ||
       !Number.isInteger(pokemonId) || pokemonId < 1 || pokemonId > 20000 ||
       typeof player !== "string" || !/^[a-z0-9-]{16,40}$/i.test(player)) {
@@ -158,7 +209,8 @@ async function recordAnswer(request, env) {
   }
   const row = await env.DB.prepare("SELECT questions FROM dailies WHERE date = ?").bind(date).first();
   if (!row) return json(404, { error: "No daily for that date." });
-  const spec = JSON.parse(row.questions)[question];
+  const questions = JSON.parse(row.questions);
+  const spec = questions[question];
   const key = questionKey(spec);
 
   // Only real answers count: the Pokemon has to fit the question, under the
@@ -168,8 +220,8 @@ async function recordAnswer(request, env) {
     .bind(player, date, pokemonId, key).first();
   if (reused) return json(400, { error: "Already used that Pokemon today." });
 
-  // Cap how many player ids one network address can answer as each day.
-  const ipHash = await sign(env, "ip:" + date + ":" + (request.headers.get("CF-Connecting-IP") || "local"));
+  // Cap how many player ids one network can answer as each day.
+  const ipHash = await saltedHash(env, "ip:" + date + ":" + network);
   const known = await env.DB.prepare("SELECT 1 FROM ip_players WHERE date = ? AND ip_hash = ? AND player = ?")
     .bind(date, ipHash, player).first();
   if (!known) {
@@ -180,35 +232,53 @@ async function recordAnswer(request, env) {
       .bind(date, ipHash, player).run();
   }
 
-  // Stored for good in answers (per player, per day). The all-time totals in
-  // picks only move if the answer was new: changes() is 0 when the INSERT OR
-  // IGNORE before it was ignored. The reply is that day's numbers.
-  const add = env.DB.prepare(
-    "INSERT INTO picks (question, pokemon_id, count) SELECT ?1, ?2, 1 WHERE changes() > 0 " +
-      "ON CONFLICT(question, pokemon_id) DO UPDATE SET count = count + 1"
+  // Stored for good in answers (per player, per day). The running totals only
+  // move if the answer was new: each step runs only if the one before it
+  // changed a row (changes() is 0 when the INSERT OR IGNORE was ignored).
+  // picks: all-time per question. day_picks: per day (pokemon_id 0 = total).
+  // day_runs: bumped when this answer completes the player's six.
+  const bump = (table, cols) => env.DB.prepare(
+    "INSERT INTO " + table + " (" + cols + ", count) SELECT " + cols.split(",").map((_, i) => "?" + (i + 1)).join(", ") +
+      ", 1 WHERE changes() > 0 ON CONFLICT DO UPDATE SET count = count + 1"
   );
   const results = await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO answers (player, date, question, pokemon_id) VALUES (?, ?, ?, ?)")
       .bind(player, date, key, pokemonId),
-    add.bind(key, pokemonId),
-    add.bind(key, 0),
-    env.DB.prepare("SELECT SUM(pokemon_id = ?3) AS count, COUNT(*) AS total FROM answers WHERE date = ?1 AND question = ?2")
-      .bind(date, key, pokemonId),
+    bump("picks", "question, pokemon_id").bind(key, pokemonId),
+    bump("picks", "question, pokemon_id").bind(key, 0),
+    bump("day_picks", "date, question, pokemon_id").bind(date, key, pokemonId),
+    bump("day_picks", "date, question, pokemon_id").bind(date, key, 0),
+    env.DB.prepare(
+      "INSERT INTO day_runs (date, runs) SELECT ?1, 1 WHERE changes() > 0 AND " +
+        "(SELECT COUNT(*) FROM answers WHERE player = ?2 AND date = ?1) = ?3 " +
+        "ON CONFLICT DO UPDATE SET runs = runs + 1"
+    ).bind(date, player, new Set(questions.map(questionKey)).size),
+    env.DB.prepare(
+      "SELECT (SELECT count FROM day_picks WHERE date = ?1 AND question = ?2 AND pokemon_id = ?3) AS count, " +
+        "(SELECT count FROM day_picks WHERE date = ?1 AND question = ?2 AND pokemon_id = 0) AS total"
+    ).bind(date, key, pokemonId),
   ]);
-  const day = results[3].results[0];
+  const day = results[6].results[0];
   return json(200, { count: day.count || 0, total: day.total || 0 });
 }
 
 // ---------- Auth ----------
 
 async function login(request, env) {
-  if (!env.DEV_PASSWORD) return json(500, { error: "DEV_PASSWORD isn't set on the server." });
-  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  if (!env.DEV_PASSWORD || !env.IP_SALT) return json(500, { error: "The server's secrets aren't set." });
+  const network = networkOf(request);
+  if (env.LOGIN_LIMITER && !(await env.LOGIN_LIMITER.limit({ key: network })).success) {
+    return json(429, { error: "Too many tries. Wait a minute." });
+  }
+  const ipHash = await saltedHash(env, "login:" + network);
   const now = Date.now();
   const since = now - LOGIN_WINDOW_MS;
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_failures WHERE ip = ? AND at > ?")
-    .bind(ip, since).first();
-  if (recent.n >= LOGIN_MAX_FAILURES) return json(429, { error: "Too many wrong passwords. Try again in 15 minutes." });
+  const recent = await env.DB.prepare(
+    "SELECT COUNT(*) AS total, COALESCE(SUM(ip_hash = ?), 0) AS mine FROM login_failures WHERE at > ?"
+  ).bind(ipHash, since).first();
+  if (recent.mine >= LOGIN_MAX_FAILURES || recent.total >= LOGIN_MAX_FAILURES_TOTAL) {
+    return json(429, { error: "Too many wrong passwords. Try again in 15 minutes." });
+  }
 
   const body = (await readJson(request)) || {};
   if (typeof body.password === "string" && (await safeEqual(body.password, env.DEV_PASSWORD))) {
@@ -217,7 +287,7 @@ async function login(request, env) {
     return json(200, { token, expiresAt: new Date(expiresAt).toISOString() });
   }
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO login_failures (ip, at) VALUES (?, ?)").bind(ip, now),
+    env.DB.prepare("INSERT INTO login_failures (ip_hash, at) VALUES (?, ?)").bind(ipHash, now),
     env.DB.prepare("DELETE FROM login_failures WHERE at <= ?").bind(since),
   ]);
   return json(401, { error: "Wrong password." });
@@ -244,6 +314,25 @@ async function sign(env, message) {
   return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+// Hash for network addresses, keyed by its own secret (not the dev password).
+async function saltedHash(env, message) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.IP_SALT), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// The caller's network: their IPv4 address, or the /64 block of an IPv6 one
+// (a single home or phone usually gets a whole /64).
+function networkOf(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "local";
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const full = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  return full.slice(0, 4).map((x) => parseInt(x || "0", 16).toString(16)).join(":") + "::/64";
+}
+
 // Constant-time compare: hash both sides so lengths match.
 async function safeEqual(a, b) {
   const enc = new TextEncoder();
@@ -255,6 +344,20 @@ async function safeEqual(a, b) {
 }
 
 // ---------- Helpers ----------
+
+// YYYY-MM-DD plus n days.
+function addDays(date, n) {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// A real calendar date in YYYY-MM-DD (not 2026-12-00 or 2026-02-30).
+function isRealDate(s) {
+  if (typeof s !== "string" || !DATE_RE.test(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+}
 
 function releaseTz(env) {
   return env.RELEASE_TZ || "America/Chicago";
@@ -270,7 +373,7 @@ function releaseToday(env) {
 // Pokemon data before it lets you publish.
 function validateGame(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "Body must be a JSON object.";
-  if (typeof body.date !== "string" || !DATE_RE.test(body.date)) return "date must be YYYY-MM-DD.";
+  if (!isRealDate(body.date)) return "date must be a real date, YYYY-MM-DD.";
   const qs = body.questions;
   if (!Array.isArray(qs) || qs.length !== GAME_LENGTH) return "questions must be a list of " + GAME_LENGTH + " specs.";
   for (let i = 0; i < qs.length; i++) {
@@ -280,12 +383,24 @@ function validateGame(body) {
   return null;
 }
 
+// The body as JSON, or null. Stops reading past MAX_BODY bytes, even when the
+// sender gives no Content-Length.
 async function readJson(request) {
-  const len = Number(request.headers.get("Content-Length") || 0);
-  if (len > MAX_BODY) return null;
-  const text = await request.text();
-  if (!text || text.length > MAX_BODY) return null;
-  try { return JSON.parse(text); } catch { return null; }
+  if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY || !request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { bytes.set(c, at); at += c.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
 }
 
 function json(status, payload) {
@@ -295,10 +410,13 @@ function json(status, payload) {
   });
 }
 
+function allowedOrigins(env) {
+  return (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
-  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!origin || !allowed.includes(origin)) return {};
+  if (!origin || !allowedOrigins(env).includes(origin)) return {};
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

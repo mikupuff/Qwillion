@@ -28,6 +28,7 @@ from `worker/.dev.vars`.
 cd worker
 npm install
 echo DEV_PASSWORD=pick-a-password > .dev.vars
+echo IP_SALT=any-long-random-string >> .dev.vars
 npm run migrate:local
 npm run dev            # site + API on http://localhost:8787
 ```
@@ -39,7 +40,8 @@ Or start the `qwillion` entry in `.claude/launch.json`. The local database lives
 1. `npx wrangler login`, which opens Cloudflare in your browser.
 2. `npx wrangler d1 create qwillion`, then paste the printed `database_id` into `wrangler.toml`.
 3. `npm run migrate:remote`
-4. `npx wrangler secret put DEV_PASSWORD`, and type the live dev password.
+4. `npx wrangler secret put DEV_PASSWORD`, and type the live dev password. Also `npx wrangler secret put IP_SALT`
+   with a long random string (used to hash network addresses; answers aren't recorded without it).
 5. `npm run deploy`, which prints the Worker URL (`https://qwillion-api.<you>.workers.dev`).
 6. Put that URL in `js/config.js` in place of `REPLACE-ME`.
 7. Copy over the old file-based dailies:
@@ -55,9 +57,11 @@ Or start the `qwillion` entry in `.claude/launch.json`. The local database lives
 | GET | `/api/daily` | optional | `{dates, today, releaseTimeZone}`. Without a token, only dates up to today. |
 | GET | `/api/daily/current` | | Today's daily, or the newest one before it. |
 | GET | `/api/daily/:date` | dev for future dates | One daily. |
-| POST | `/api/answers` | | `{date, question, pokemonId, player}` records a pick, gives back `{count, total}`. Counted once per player per question. |
+| POST | `/api/answers` | | `{date, question, pokemonId, player}` records a pick for today's (or yesterday's) daily, gives back that day's `{count, total}`. Must be a valid answer not already used by that player that day. Counted once per player per question; at most 20 players per network per day; rate-limited. |
 | POST | `/api/daily` | dev | `{date, questions}` publishes or overwrites a daily. |
 | DELETE | `/api/daily/:date` | dev | Unpublish. |
 
 "Today" is the date in `RELEASE_TZ`, decided by the server, so a player's clock can't unlock a daily early.
 Browsers can't send dev tokens (CORS doesn't allow `Authorization`); only the local builder server uses them.
+POSTs must be `application/json`, and browser POSTs from origins not in `ALLOWED_ORIGINS` are refused.
+A daily cron job clears the short-lived tables (`ip_players`, `login_failures`). Answers are kept for good.

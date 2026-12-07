@@ -805,6 +805,31 @@
     };
   };
 
+  // Puts back a catch saved from an earlier visit (today's daily, after a
+  // reload), keeping the ball it was caught in: { id, tierKey, detail }.
+  // Call advanceRun() after it, as after a guess.
+  QwillionQuiz.prototype.restoreCatch = function (saved) {
+    if (!this.run) throw new Error("No active run");
+    var pokemon = this.byId.get(saved.id);
+    var tier = TIER_DEFS.filter(function (t) { return t.key === saved.tierKey; })[0];
+    if (!pokemon || !tier) throw new Error("Bad saved catch");
+    var caught = {
+      pokemon: pokemon,
+      detail: saved.detail || "",
+      tierKey: tier.key,
+      tierPoints: tier.points,
+      tierLabel: tier.label,
+      tierSprite: tier.sprite,
+      tierDescription: tier.description,
+      tierColor: tier.color,
+      spriteUrl: spriteUrl(pokemon.id)
+    };
+    this.run.usedPokemonIds.add(pokemon.id);
+    this.run.team.push(caught);
+    this.run.score += tier.points;
+    return caught;
+  };
+
   QwillionQuiz.prototype.getRunScore = function () {
     return this.run ? this.run.score : 0;
   };

@@ -16,30 +16,15 @@
   wireDialog("menuTrigger", "menuDialog", "menuClose");
   wireDialog("settingsTrigger", "settingsDialog", "settingsClose");
 
-  (function wireViewSwitch() {
-    var mainView = document.getElementById("mainView");
-    var devModeView = document.getElementById("devModeView");
+  // "Daily dive" is the only view so far: picking it just closes the menu.
+  (function () {
     var navMainView = document.getElementById("navMainView");
-    var navDevMode = document.getElementById("navDevMode");
     var menuDialog = document.getElementById("menuDialog");
-    if (!mainView || !devModeView || !navMainView || !navDevMode) return;
-
-    function showView(name) {
-      var showingMain = name === "main";
-      mainView.hidden = !showingMain;
-      devModeView.hidden = showingMain;
-      if (showingMain) {
-        navMainView.setAttribute("aria-current", "page");
-        navDevMode.removeAttribute("aria-current");
-      } else {
-        navDevMode.setAttribute("aria-current", "page");
-        navMainView.removeAttribute("aria-current");
-      }
+    if (!navMainView) return;
+    navMainView.addEventListener("click", function (e) {
+      e.preventDefault();
       if (menuDialog) menuDialog.close();
-    }
-
-    navMainView.addEventListener("click", function (e) { e.preventDefault(); showView("main"); });
-    navDevMode.addEventListener("click", function (e) { e.preventDefault(); showView("dev"); });
+    });
   })();
 
   var reduceMotionToggle = document.getElementById("reduceMotionToggle");

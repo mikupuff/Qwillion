@@ -23,6 +23,65 @@
 
   var quiz = null;
   var awaitingContinue = false;
+  var dailyDate = null; // date of the daily being played; null in a random dive
+
+  // ---------- Player picks: each daily answer is sent to the API, which
+  // replies with how many players gave the same one. ----------
+
+  var PLAYER_KEY = "qwillion:player";
+  var playerId = null;
+
+  function getPlayerId() {
+    if (playerId) return playerId;
+    try { playerId = localStorage.getItem(PLAYER_KEY); } catch (e) { /* storage unavailable */ }
+    if (!playerId) {
+      playerId = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) {
+        return b.toString(16).padStart(2, "0");
+      }).join("");
+      try { localStorage.setItem(PLAYER_KEY, playerId); } catch (e) { /* new id next load */ }
+    }
+    return playerId;
+  }
+
+  function pickText(count, total) {
+    if (!total || !count) return "";
+    if (total === 1) return "First player to answer this!";
+    var pct = 100 * count / total;
+    return (pct < 1 ? "<1" : Math.round(pct)) + "% of players picked this";
+  }
+
+  // Resolves to the line to show, or "" in a random dive or if the API is down.
+  function sendAnswer(caught, questionIndex) {
+    if (!dailyDate) return Promise.resolve("");
+    return fetch((window.QWILLION_API || "") + "/api/answers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: dailyDate, question: questionIndex, pokemonId: caught.pokemon.id, player: getPlayerId() })
+    }).then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (r) { return pickText(r.count, r.total); })
+      .catch(function () { return ""; });
+  }
+
+  // Latest percentages on the end screen, refreshed when you come back to
+  // the tab.
+  function refreshTeamPicks() {
+    if (!dailyDate || teamReveal.hidden) return;
+    fetch((window.QWILLION_API || "") + "/api/daily/current?date=" + dailyDate, { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (game) {
+        if (!game || !game.picks || game.date !== dailyDate) return;
+        quiz.getRunTeam().forEach(function (member, i) {
+          var picks = game.picks[i] || {};
+          var total = Object.keys(picks).reduce(function (sum, id) { return sum + picks[id]; }, 0);
+          var el = teamGrid.children[i] && teamGrid.children[i].querySelector(".team-slot-picks");
+          if (el) el.textContent = pickText(picks[member.pokemon.id], total);
+        });
+      })
+      .catch(function () { /* keep what's shown */ });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) refreshTeamPicks();
+  });
 
   // ---------- Ball key: every tier in rarity order, joined by a line; the
   // tier you just caught lights up, with its name and description. ----------
@@ -141,6 +200,7 @@
         '<div class="catch-info">' +
           '<p class="catch-name">' + caught.pokemon.name + '</p>' +
           '<p class="catch-stat">' + caught.detail + "</p>" +
+          '<p class="catch-stat catch-picks"></p>' +
         "</div>" +
       "</div>";
     inputEl.disabled = true;
@@ -148,6 +208,9 @@
     awaitingContinue = false;
 
     var resultEl = feedbackEl.firstElementChild;
+    sendAnswer(caught, quiz.run.index).then(function (text) {
+      resultEl.querySelector(".catch-picks").textContent = text;
+    });
     window.QwillionCatchAnim.play(resultEl.querySelector(".catch-stage"), true, function () {
       resultEl.classList.add("is-revealed");
       if (window.QwillionFeatured) window.QwillionFeatured.show(caught.pokemon.id);
@@ -199,7 +262,8 @@
       "</div>" +
       '<p class="team-slot-name">' + member.pokemon.name + "</p>" +
       '<p class="team-slot-tier" style="color:' + member.tierColor + '">' + member.tierLabel + "</p>" +
-      '<p class="team-slot-points">+' + member.tierPoints + "</p>";
+      '<p class="team-slot-points">+' + member.tierPoints + "</p>" +
+      '<p class="team-slot-picks"></p>';
     return slot;
   }
 
@@ -293,6 +357,7 @@
       return slot;
     });
     teamReveal.hidden = false;
+    refreshTeamPicks();
 
     slots.forEach(function (slot, index) {
       var startAt = index * REVEAL_STAGGER_MS;
@@ -314,15 +379,12 @@
     startNewRun(null);
   });
 
-  // specs: today's daily game questions, or null for a random dive.
-  function startNewRun(specs) {
+  // daily: the daily game to play, or null for a random dive.
+  function startNewRun(daily) {
     resetTeamRail();
-    var q = quiz.startRun(RUN_LENGTH, specs || undefined);
+    dailyDate = daily ? daily.date : null;
+    var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks) : quiz.startRun(RUN_LENGTH);
     renderQuestion(q);
-  }
-
-  function localDateString(d) {
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
 
   function setModeLine(daily) {
@@ -333,42 +395,23 @@
     else el.textContent = "Latest daily dive (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
   }
 
-  // Loads one published daily (data/daily/<date>.json). Resolves to null if
-  // it's missing or invalid.
-  function fetchDaily(date) {
-    return fetch("data/daily/" + date + ".json", { cache: "no-store" })
+  // The game the site opens with, from the API: today's published daily, else
+  // the most recent one before today. "Today" is decided by the server (each
+  // daily unlocks at midnight in its release timezone), not this device's
+  // clock. Resolves to null (a random dive) if none is published, the API is
+  // unreachable, or the game doesn't validate against the Pokemon data.
+  function fetchOpeningDaily() {
+    return fetch((window.QWILLION_API || "") + "/api/daily/current", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (game) {
         if (!game || !Array.isArray(game.questions) || game.questions.length !== RUN_LENGTH) return null;
         game.questions.forEach(function (spec) { quiz.buildQuestion(spec); }); // throws if invalid
-        return { date: date, questions: game.questions };
+        return { date: game.date, questions: game.questions, picks: game.picks, isToday: !!game.isToday };
       })
       .catch(function (err) {
-        console.warn("Qwillion: daily for " + date + " is unusable.", err);
+        console.warn("Qwillion: couldn't load the daily.", err);
         return null;
       });
-  }
-
-  // The game the site opens with: today's published daily (player's local
-  // date). If today has none, the most recent daily published before today,
-  // from data/daily/index.json. Only if nothing is published is it random.
-  function fetchOpeningDaily() {
-    var today = localDateString(new Date());
-    return fetchDaily(today).then(function (daily) {
-      if (daily) { daily.isToday = true; return daily; }
-      return fetch("data/daily/index.json", { cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : { dates: [] }; })
-        .catch(function () { return { dates: [] }; })
-        .then(function (index) {
-          var past = (index.dates || []).filter(function (d) { return d < today; }).sort().reverse();
-          // Walk back past any broken files to the newest usable one.
-          function tryNext(i) {
-            if (i >= past.length) return null;
-            return fetchDaily(past[i]).then(function (d) { return d || tryNext(i + 1); });
-          }
-          return tryNext(0);
-        });
-    });
   }
 
   function loadQuiz() {
@@ -385,7 +428,7 @@
       fetchOpeningDaily().then(function (daily) {
         card.removeAttribute("aria-busy");
         setModeLine(daily);
-        startNewRun(daily && daily.questions);
+        startNewRun(daily);
       });
     } catch (err) {
       questionEl.textContent = "Couldn't load the quiz data. Try reloading the page.";

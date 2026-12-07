@@ -1,24 +1,23 @@
 (function () {
   "use strict";
 
-  // Dev mode: a password gate (checked by dev_server.py, not in the browser)
-  // in front of the daily-game builder and the practice quiz.
+  // The daily builder page, served by builder/server.mjs on your own
+  // computer. That server holds the dev password and forwards these /api/
+  // calls to the Qwillion API, which keeps each daily hidden until midnight
+  // on its date (in the API's release timezone).
 
   var GAME_LENGTH = 6;
-  var TOKEN_KEY = "qwillion:devToken";
   var SMALL_POOL = 15;
 
   var $ = function (id) { return document.getElementById(id); };
-  var gate = $("devGate");
-  var gateMsg = $("devGateMsg");
-  var passwordEl = $("devPassword");
-  var unlocked = $("devUnlocked");
+  var targetEl = $("builderTarget");
   var tabBuilder = $("devTabBuilder");
   var tabPractice = $("devTabPractice");
   var builderPanel = $("devBuilderPanel");
   var practicePanel = $("devPracticePanel");
   var dateEl = $("dailyDate");
   var dateNote = $("dailyDateNote");
+  var goLiveEl = $("dailyGoLive");
   var scheduledEl = $("dailyScheduled");
   var slotsEl = $("dailySlots");
   var warningsEl = $("dailyWarnings");
@@ -30,63 +29,14 @@
   var options = null;
   var specs = [];
   var publishedDates = [];
+  var serverToday = null;   // today's date in the release timezone, from the API
+  var releaseTz = null;
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-
-  function getToken() {
-    try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
-  }
-  function setToken(t) {
-    try {
-      if (t) sessionStorage.setItem(TOKEN_KEY, t);
-      else sessionStorage.removeItem(TOKEN_KEY);
-    } catch (e) { /* storage unavailable: stays unlocked for this page load only */ }
-    memoryToken = t;
-  }
-  var memoryToken = getToken();
-
-  // ---------- Gate ----------
-
-  function showUnlocked(isUnlocked) {
-    gate.hidden = isUnlocked;
-    unlocked.hidden = !isUnlocked;
-    if (isUnlocked) initBuilder();
-  }
-
-  gate.addEventListener("submit", function (e) {
-    e.preventDefault();
-    var password = passwordEl.value;
-    if (!password) return;
-    gateMsg.textContent = "Checking…";
-    fetch("/api/dev/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: password })
-    }).then(function (res) {
-      if (res.status === 404 || res.status === 501) throw new Error("no-server");
-      return res.json().then(function (body) { return { status: res.status, body: body }; });
-    }).then(function (r) {
-      if (r.status !== 200) {
-        gateMsg.textContent = r.body.error || "Wrong password.";
-        return;
-      }
-      passwordEl.value = "";
-      gateMsg.textContent = "";
-      setToken(r.body.token);
-      showUnlocked(true);
-    }).catch(function () {
-      gateMsg.textContent = "Dev server isn't running. Start it with: python dev_server.py";
-    });
-  });
-
-  $("devLock").addEventListener("click", function () {
-    setToken(null);
-    showUnlocked(false);
-  });
 
   function selectTab(builder) {
     tabBuilder.setAttribute("aria-selected", String(builder));
@@ -99,8 +49,29 @@
 
   // ---------- Builder ----------
 
-  function localDateString(d) {
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  // Dates are plain YYYY-MM-DD strings; adding days goes through UTC so the
+  // browser's own timezone never shifts them.
+  function addDays(date, n) {
+    var d = new Date(date + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function daysBetween(a, b) {
+    return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+  }
+
+  // Milliseconds until the next midnight in the release timezone.
+  function msToMidnight() {
+    var parts = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: releaseTz, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" })
+      .formatToParts(new Date()).forEach(function (p) { parts[p.type] = Number(p.value); });
+    return ((24 - parts.hour) * 3600 - parts.minute * 60 - parts.second) * 1000;
+  }
+
+  function duration(ms) {
+    var mins = Math.max(1, Math.round(ms / 60000));
+    var d = Math.floor(mins / 1440), h = Math.floor(mins % 1440 / 60), m = mins % 60;
+    return (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m";
   }
 
   function initBuilder() {
@@ -120,13 +91,21 @@
     options = quiz.questionOptions();
     for (var i = 0; i < GAME_LENGTH; i++) specs.push(quiz.randomSpec());
     renderAllSlots();
-    refreshScheduled().then(function () {
-      // Default to today (so publishing changes what the site opens with
-      // right away), or the next day without a daily if today has one.
-      var d = new Date();
-      while (publishedDates.indexOf(localDateString(d)) !== -1) d.setDate(d.getDate() + 1);
-      dateEl.value = localDateString(d);
+    api("GET", "/api/builder/status").then(function (st) {
+      targetEl.textContent = "Publishing to " + st.api + (st.target === "live" ? " (the live site)" : " (local test API)");
+      targetEl.classList.toggle("dev-warn", st.target === "live");
+      return refreshScheduled();
+    }).then(function () {
+      // Default to tomorrow, or the first day after it with nothing published.
+      var d = addDays(serverToday, 1);
+      while (publishedDates.indexOf(d) !== -1) d = addDays(d, 1);
+      dateEl.value = d;
       onDateChange();
+      setInterval(renderGoLive, 30000);
+    }).catch(function (err) {
+      targetEl.textContent = err.message;
+      targetEl.classList.add("dev-error");
+      publishBtn.disabled = true;
     });
   }
 
@@ -290,7 +269,9 @@
     });
     var date = dateEl.value;
     if (!date) errors.push("Pick a date.");
-    else if (date < localDateString(new Date())) warnings.push("That date is in the past.");
+    else if (!serverToday) errors.push("Not connected to the API.");
+    else if (date < serverToday) errors.push("That date is in the past.");
+    else if (date === serverToday) warnings.push("That's today: publishing replaces the game players have right now.");
     return { errors: errors, warnings: warnings };
   }
 
@@ -299,22 +280,36 @@
     warningsEl.innerHTML = pr.errors.map(function (m) { return '<li class="dev-error">' + esc(m) + "</li>"; }).join("") +
       pr.warnings.map(function (m) { return '<li class="dev-warn">' + esc(m) + "</li>"; }).join("");
     publishBtn.disabled = pr.errors.length > 0;
+    renderGoLive();
+  }
+
+  function renderGoLive() {
+    var date = dateEl.value;
+    if (!date || !serverToday) { goLiveEl.textContent = ""; return; }
+    var days = daysBetween(serverToday, date);
+    if (days < 0) goLiveEl.textContent = "";
+    else if (days === 0) goLiveEl.textContent = "This date is live now.";
+    else {
+      goLiveEl.textContent = "Goes live at midnight " + releaseTz + " starting " + date + ", in " +
+        duration(msToMidnight() + (days - 1) * 86400000) + ". Not playable before then.";
+    }
   }
 
   // ---------- Dates and publishing ----------
 
   function refreshScheduled() {
-    return fetch("/api/daily").then(function (r) { return r.ok ? r.json() : { dates: [] }; })
-      .catch(function () { return { dates: [] }; })
+    return api("GET", "/api/daily")
       .then(function (body) {
         publishedDates = body.dates || [];
-        var today = localDateString(new Date());
-        var upcoming = publishedDates.filter(function (d) { return d >= today; });
+        serverToday = body.today;
+        releaseTz = body.releaseTimeZone;
+        var upcoming = publishedDates.filter(function (d) { return d >= serverToday; });
         scheduledEl.innerHTML = upcoming.length
           ? '<span class="dev-label">Published:</span> ' + upcoming.map(function (d) {
-              return '<button type="button" class="dev-chip" data-date="' + d + '">' + d + "</button>";
+              return '<button type="button" class="dev-chip" data-date="' + d + '">' + d +
+                (d === serverToday ? " (live)" : "") + "</button>";
             }).join("")
-          : '<span class="dev-note">No upcoming dailies published yet.</span>';
+          : '<span class="dev-note">Nothing published for today or later yet.</span>';
       });
   }
 
@@ -336,8 +331,7 @@
       return;
     }
     dateNote.textContent = "Loading the published game for " + date + "…";
-    fetch("data/daily/" + date + ".json", { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    api("GET", "/api/daily/" + date)
       .then(function (game) {
         if (!Array.isArray(game.questions) || game.questions.length !== GAME_LENGTH) throw new Error("bad file");
         specs = game.questions.map(function (q) { return JSON.parse(JSON.stringify(q)); });
@@ -350,18 +344,16 @@
   }
   dateEl.addEventListener("change", onDateChange);
 
-  function authed(method, url, body) {
+  function api(method, url, body) {
     return fetch(url, {
+      cache: "no-store",
       method: method,
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + memoryToken },
+      headers: { "Content-Type": "application/json", "X-Qwillion-Builder": "1" },
       body: body ? JSON.stringify(body) : undefined
+    }).catch(function () {
+      throw new Error("The builder server isn't running. Start it with: node builder/server.mjs");
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (b) {
-        if (res.status === 401) {
-          setToken(null);
-          showUnlocked(false);
-          gateMsg.textContent = "Session expired (server restarted?). Unlock again — your picks are kept.";
-        }
         if (!res.ok) throw new Error(b.error || "HTTP " + res.status);
         return b;
       });
@@ -373,13 +365,14 @@
     if (pr.errors.length) return;
     var date = dateEl.value;
     var overwriting = publishedDates.indexOf(date) !== -1;
-    if (overwriting && !window.confirm("Overwrite the published daily for " + date + "?")) return;
+    if (date === serverToday && !window.confirm("Replace the game players have TODAY (" + date + ")?")) return;
+    else if (overwriting && date !== serverToday && !window.confirm("Overwrite the published daily for " + date + "?")) return;
     statusEl.textContent = "Publishing…";
-    authed("POST", "/api/daily", { date: date, questions: specs, publishedAt: new Date().toISOString() })
+    api("POST", "/api/daily", { date: date, questions: specs })
       .then(function () {
-        statusEl.textContent = date === localDateString(new Date())
-          ? "Published. This is now the game the site opens with today."
-          : "Published the daily for " + date + ". The site opens with it on that date.";
+        statusEl.textContent = date === serverToday
+          ? "Published. This is now today's game."
+          : "Published the daily for " + date + ". It goes live at midnight " + releaseTz + ".";
         return refreshScheduled().then(function () { deleteBtn.hidden = false; });
       })
       .catch(function (err) { statusEl.textContent = "Publish failed: " + err.message; });
@@ -387,8 +380,8 @@
 
   deleteBtn.addEventListener("click", function () {
     var date = dateEl.value;
-    if (!window.confirm("Unpublish the daily for " + date + "? Players will get a random dive that day.")) return;
-    authed("DELETE", "/api/daily/" + date)
+    if (!window.confirm("Unpublish the daily for " + date + "? Players will get the most recent earlier daily instead.")) return;
+    api("DELETE", "/api/daily/" + date)
       .then(function () {
         statusEl.textContent = "Unpublished " + date + ".";
         return refreshScheduled().then(onDateChange);
@@ -406,5 +399,5 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
-  showUnlocked(!!memoryToken);
+  initBuilder();
 })();

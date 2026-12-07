@@ -1,0 +1,27 @@
+# Qwillion API: password-gated daily publishing, backed by D1.
+name = "qwillion-api"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+# Locally (`npm run dev`) the Worker also serves the site from the repo root,
+# so http://localhost:8787 is the whole game with the API on the same origin.
+# Files the site must not expose are listed in ../.assetsignore.
+[assets]
+directory = ".."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "qwillion"
+database_id = "494d1ea4-f2de-4061-a391-f8e4dfe33650"
+migrations_dir = "migrations"
+
+[vars]
+# Browser origins allowed to call the API (comma-separated).
+ALLOWED_ORIGINS = "https://mikupuff.github.io,http://localhost:8787,http://127.0.0.1:8787"
+# Each daily goes live at midnight in this timezone, for every player at once.
+# (IANA name, e.g. America/New_York, America/Los_Angeles, Europe/London.)
+RELEASE_TZ = "America/Chicago"
+
+# Secret (not in this file): DEV_PASSWORD
+#   local:  worker/.dev.vars  ->  DEV_PASSWORD=...
+#   live:   npx wrangler secret put DEV_PASSWORD

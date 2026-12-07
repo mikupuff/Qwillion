@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-05",
+  "questions": [
+    {
+      "kind": "type-has",
+      "type": "fairy"
+    },
+    {
+      "kind": "stage",
+      "stage": 2
+    },
+    {
+      "kind": "type-has",
+      "type": "ice"
+    },
+    {
+      "kind": "stage",
+      "stage": 3
+    },
+    {
+      "kind": "stat",
+      "stat": "hp",
+      "direction": "lower",
+      "value": 44
+    },
+    {
+      "kind": "stat",
+      "stat": "speed",
+      "direction": "lower",
+      "value": 30
+    }
+  ],
+  "publishedAt": "2026-11-05T22:07:15.467Z"
+}

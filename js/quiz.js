@@ -99,6 +99,13 @@
   var SURVEY_WEIGHT = 0.25;
   var UNRANKED_POPULARITY = 0.95; // not in any list -> treat as obscure
 
+  // What players actually answer (daily games only) outweighs the three lists
+  // above once there's enough of it. The players' share of the score grows
+  // with the number of picks on that question: none at 0 picks, half at 50,
+  // and up to PLAYER_WEIGHT_MAX after that.
+  var PLAYER_WEIGHT_MAX = 0.75;
+  var PLAYER_WEIGHT_HALFWAY = 25; // picks needed to reach half of the max
+
   // Tiers are assigned per-question, relative only to the Pokemon that
   // actually satisfy that question's condition (not against the whole
   // roster). Within that pool, sorted from most to least popular, each tier
@@ -187,6 +194,25 @@
       byId.set(entry.id, tierDefByKey(key));
     });
     return byId;
+  }
+
+  // Blends player picks ({ pokemonId: count }) into a question's pool. The
+  // most-picked answer counts as fully popular (0), an unpicked one as fully
+  // obscure (1). Without picks, the pool is returned unchanged.
+  function blendPicks(pool, picks) {
+    if (!picks) return pool;
+    var total = 0, most = 0;
+    pool.forEach(function (e) {
+      var n = picks[e.id] || 0;
+      total += n;
+      most = Math.max(most, n);
+    });
+    if (!total) return pool;
+    var w = PLAYER_WEIGHT_MAX * total / (total + PLAYER_WEIGHT_HALFWAY);
+    return pool.map(function (e) {
+      var obscurity = 1 - (picks[e.id] || 0) / most;
+      return { id: e.id, popularityScore: w * obscurity + (1 - w) * e.popularityScore };
+    });
   }
 
   function QwillionQuiz(dataset) {
@@ -596,7 +622,7 @@
     return { text: state.text, poolSize: state.poolSize, poolIds: state.poolIds, byTier: byTier };
   };
 
-  QwillionQuiz.prototype._toQuestionState = function (generated) {
+  QwillionQuiz.prototype._toQuestionState = function (generated, picks) {
     var popularity = this.popularity;
     var pool = generated.poolIds.map(function (id) {
       var score = popularity.get(id);
@@ -609,7 +635,7 @@
       checker: generated.checker,
       detail: generated.detail,
       wrongMessage: generated.wrongMessage,
-      tierByPokemonId: assignPoolTiers(pool),
+      tierByPokemonId: assignPoolTiers(blendPicks(pool, picks)),
       poolSize: pool.length
     };
   };
@@ -667,14 +693,15 @@
 
   // specs (optional): a fixed list of question specs, e.g. today's daily
   // game. Without it, each question is picked at random.
-  QwillionQuiz.prototype.startRun = function (length, specs) {
+  // picks (optional): per question, how often players gave each answer.
+  QwillionQuiz.prototype.startRun = function (length, specs, picks) {
     if (specs) length = specs.length;
     length = length || 6;
     var usedIds = new Set();
     var questions = [];
     for (var i = 0; i < length; i++) {
       if (specs) {
-        questions.push(this._toQuestionState(this.buildQuestion(specs[i])));
+        questions.push(this._toQuestionState(this.buildQuestion(specs[i]), picks && picks[i]));
         continue;
       }
       var attempts = 0;

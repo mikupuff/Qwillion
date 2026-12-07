@@ -23,7 +23,10 @@
 
   function renderUnknown(guess) {
     feedbackEl.setAttribute("data-state", "wrong");
-    feedbackEl.innerHTML = '<p class="feedback-message">Never heard of “' + guess + '” — try another Pokémon.</p>';
+    var msg = document.createElement("p");
+    msg.className = "feedback-message";
+    msg.textContent = "Never heard of “" + guess + "” — try another Pokémon.";
+    feedbackEl.replaceChildren(msg);
   }
 
   function renderMiss(result) {

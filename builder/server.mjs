@@ -18,8 +18,8 @@
 // password comes from worker/.dev.vars.
 
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, statSync, createReadStream } from "node:fs";
-import { join, dirname, extname, normalize, sep } from "node:path";
+import { readFileSync, writeFileSync, existsSync, readdirSync, createReadStream } from "node:fs";
+import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -118,9 +118,26 @@ const TYPES = {
   ".svg": "image/svg+xml",
 };
 
-// What the builder page may load from the repo. Everything else (dotfiles,
-// worker/, this folder's config.json) is never served.
-const STATIC_DIRS = ["css", "js", "data", "assets"];
+// Exactly which files the page may load, listed once at startup: the
+// builder's own page and scripts, plus the repo's css/, js/, data/ and
+// assets/ folders (no dotfiles, no data/daily). A request is served only if
+// its path is one of these keys, so no path trick can reach anything else
+// (config.json, worker/.dev.vars, .git, ...).
+const FILES = new Map([
+  ["/", join(HERE, "index.html")],
+  ["/builder.js", join(HERE, "builder.js")],
+  ["/practice.js", join(HERE, "practice.js")],
+]);
+function addDir(urlPrefix, dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".") || !/^[\w.-]+$/.test(entry.name)) continue;
+    const url = urlPrefix + "/" + entry.name;
+    if (url === "/data/daily") continue;
+    if (entry.isDirectory()) addDir(url, join(dir, entry.name));
+    else if (entry.isFile() && TYPES[extname(entry.name)]) FILES.set(url, join(dir, entry.name));
+  }
+}
+for (const dir of ["css", "js", "data", "assets"]) addDir("/" + dir, join(ROOT, dir));
 
 function sendJson(res, status, payload) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -128,18 +145,8 @@ function sendJson(res, status, payload) {
 }
 
 function serveFile(res, file) {
-  if (!existsSync(file) || !statSync(file).isFile()) return sendJson(res, 404, { error: "Not found." });
-  res.writeHead(200, { "Content-Type": TYPES[extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
-  createReadStream(file).pipe(res);
-}
-
-function staticPath(pathname) {
-  if (pathname === "/") return join(HERE, "index.html");
-  if (pathname === "/builder.js" || pathname === "/practice.js") return join(HERE, pathname.slice(1));
-  const parts = pathname.split("/").filter(Boolean);
-  if (!STATIC_DIRS.includes(parts[0]) || parts.some((p) => p.startsWith("."))) return null;
-  const file = normalize(join(ROOT, ...parts));
-  return file.startsWith(ROOT + sep) ? file : null;
+  res.writeHead(200, { "Content-Type": TYPES[extname(file)], "Cache-Control": "no-store" });
+  createReadStream(file).on("error", () => res.destroy()).pipe(res);
 }
 
 function readBody(req) {
@@ -156,7 +163,15 @@ function readBody(req) {
   });
 }
 
-const server = createServer(async (req, res) => {
+const server = createServer((req, res) => {
+  handle(req, res).catch((err) => {
+    console.error(err);
+    if (!res.headersSent) sendJson(res, 500, { error: "Builder server error." });
+    else res.destroy();
+  });
+});
+
+async function handle(req, res) {
   // Only this machine, by name: stops other sites reaching it through DNS tricks.
   const host = (req.headers.host || "").replace(/:\d+$/, "");
   if (host !== "127.0.0.1" && host !== "localhost") return sendJson(res, 403, { error: "Forbidden." });
@@ -166,7 +181,7 @@ const server = createServer(async (req, res) => {
 
   if (!path.startsWith("/api/")) {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed." });
-    const file = staticPath(decodeURIComponent(path));
+    const file = FILES.get(path);
     return file ? serveFile(res, file) : sendJson(res, 404, { error: "Not found." });
   }
 
@@ -192,7 +207,7 @@ const server = createServer(async (req, res) => {
   } catch (err) {
     sendJson(res, 502, { error: "Can't reach the API at " + config.api + ": " + err.message });
   }
-});
+}
 
 server.on("error", (err) => {
   if (err.code === "EADDRINUSE") {

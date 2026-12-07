@@ -383,7 +383,7 @@
   function startNewRun(daily) {
     resetTeamRail();
     dailyDate = daily ? daily.date : null;
-    var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks) : quiz.startRun(RUN_LENGTH);
+    var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs) : quiz.startRun(RUN_LENGTH);
     renderQuestion(q);
   }
 
@@ -406,7 +406,7 @@
       .then(function (game) {
         if (!game || !Array.isArray(game.questions) || game.questions.length !== RUN_LENGTH) return null;
         game.questions.forEach(function (spec) { quiz.buildQuestion(spec); }); // throws if invalid
-        return { date: game.date, questions: game.questions, picks: game.picks, isToday: !!game.isToday };
+        return { date: game.date, questions: game.questions, picks: game.picks, runs: game.runs, isToday: !!game.isToday };
       })
       .catch(function (err) {
         console.warn("Qwillion: couldn't load the daily.", err);

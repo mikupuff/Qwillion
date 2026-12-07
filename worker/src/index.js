@@ -2,8 +2,13 @@
 //
 //   POST   /api/dev/login          {"password"}            -> {"token", "expiresAt"}
 //   GET    /api/daily                                       -> {"dates": [...], "today", "releaseTimeZone"}
-//   GET    /api/daily/current                               -> {"date", "questions", "isToday", "today", "picks"} | 404
+//   GET    /api/daily/current                               -> {"date", "questions", "isToday", "today", "picks", "runs"} | 404
 //   POST   /api/answers            {"date", "question": 0-5, "pokemonId", "player"} -> {"count", "total"}
+//
+// Player picks: every answer is stored (one per player per question per day)
+// for future games. "picks" and "runs" cover only that day's daily: per
+// question {pokemonId: times picked today}, and how many players finished
+// all six today. The site decides how much they count towards scoring.
 //   GET    /api/daily/YYYY-MM-DD                            -> {"date", "questions", "publishedAt"} | 404
 //   POST   /api/daily              {"date", "questions"}    (dev token)
 //   DELETE /api/daily/YYYY-MM-DD                            (dev token)
@@ -76,8 +81,8 @@ async function route(request, env, url) {
       .bind(today).first();
     if (!row) return json(404, { error: "No daily published." });
     const questions = JSON.parse(row.questions);
-    const picks = await picksFor(env, questions);
-    return json(200, { date: row.date, questions, isToday: row.date === today, today, picks });
+    const { picks, runs } = await dayPicks(env, row.date, questions);
+    return json(200, { date: row.date, questions, isToday: row.date === today, today, picks, runs });
   }
 
   if (path === "/api/answers" && method === "POST") return recordAnswer(request, env);
@@ -122,11 +127,19 @@ function questionKey(spec) {
   return JSON.stringify(out);
 }
 
-// For each question, {pokemonId: times picked}.
-async function picksFor(env, questions) {
-  const stmt = env.DB.prepare("SELECT pokemon_id, count FROM picks WHERE question = ? AND pokemon_id > 0");
-  const results = await env.DB.batch(questions.map((q) => stmt.bind(questionKey(q))));
-  return results.map((r) => Object.fromEntries(r.results.map((p) => [p.pokemon_id, p.count])));
+// One day's answers: for each question {pokemonId: times picked that day},
+// and runs = players who answered every question that day.
+async function dayPicks(env, date, questions) {
+  const keys = questions.map(questionKey);
+  const [counts, finished] = await env.DB.batch([
+    env.DB.prepare("SELECT question, pokemon_id, COUNT(*) AS n FROM answers WHERE date = ? GROUP BY question, pokemon_id")
+      .bind(date),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM (SELECT player FROM answers WHERE date = ? GROUP BY player HAVING COUNT(*) >= ?)")
+      .bind(date, new Set(keys).size),
+  ]);
+  const byKey = {};
+  for (const r of counts.results) (byKey[r.question] ||= {})[r.pokemon_id] = r.n;
+  return { picks: keys.map((k) => byKey[k] || {}), runs: finished.results[0].n };
 }
 
 async function recordAnswer(request, env) {
@@ -142,8 +155,9 @@ async function recordAnswer(request, env) {
   if (!row) return json(404, { error: "No daily for that date." });
   const key = questionKey(JSON.parse(row.questions)[question]);
 
-  // The totals only move if the answer was new: changes() is 0 when the
-  // INSERT OR IGNORE before it was ignored.
+  // Stored for good in answers (per player, per day). The all-time totals in
+  // picks only move if the answer was new: changes() is 0 when the INSERT OR
+  // IGNORE before it was ignored. The reply is that day's numbers.
   const add = env.DB.prepare(
     "INSERT INTO picks (question, pokemon_id, count) SELECT ?1, ?2, 1 WHERE changes() > 0 " +
       "ON CONFLICT(question, pokemon_id) DO UPDATE SET count = count + 1"
@@ -153,10 +167,11 @@ async function recordAnswer(request, env) {
       .bind(player, date, key, pokemonId),
     add.bind(key, pokemonId),
     add.bind(key, 0),
-    env.DB.prepare("SELECT pokemon_id, count FROM picks WHERE question = ?1 AND pokemon_id IN (0, ?2)").bind(key, pokemonId),
+    env.DB.prepare("SELECT SUM(pokemon_id = ?3) AS count, COUNT(*) AS total FROM answers WHERE date = ?1 AND question = ?2")
+      .bind(date, key, pokemonId),
   ]);
-  const counts = Object.fromEntries(results[3].results.map((p) => [p.pokemon_id, p.count]));
-  return json(200, { count: counts[pokemonId] || 0, total: counts[0] || 0 });
+  const day = results[3].results[0];
+  return json(200, { count: day.count || 0, total: day.total || 0 });
 }
 
 // ---------- Auth ----------

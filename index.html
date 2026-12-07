@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/styles.css?v=14" />
+<link rel="stylesheet" href="css/styles.css?v=15" />
 </head>
 <body>
 
@@ -30,7 +30,11 @@
     <p class="stage-status" id="statusLine">descending&hellip;</p>
 
     <div class="tier-badge">
-      <img src="assets/qwilfish.png" alt="Qwilfish" class="tier-sprite" />
+      <div class="dive-window" id="diveWindow" style="--depth: 0">
+        <span class="dive-bubbles" aria-hidden="true"><i></i><i></i><i></i></span>
+        <img src="assets/qwilfish.png" alt="Qwilfish" class="tier-sprite dive-fish" />
+      </div>
+      <span class="dive-depth" id="diveDepth" aria-label="Dive depth">0 m</span>
       <span class="tier-label">one in a qwillion.</span>
     </div>
 
@@ -70,6 +74,7 @@
           <p class="team-score-sub"><span id="teamScoreValue">0</span> pts &middot; <span id="teamScoreDepth">0 m deep</span></p>
           <p class="team-score-next" id="teamScoreNext"></p>
         </div>
+        <p class="next-dive" id="nextDive" hidden></p>
         <button type="button" class="quiz-next" id="playAgainBtn">New team &#8635;</button>
       </section>
 
@@ -158,9 +163,9 @@
 <script src="data/popularity-survey-2019.js"></script>
 <script src="data/popularity-bulbapedia-2026.js"></script>
 <script src="data/popularity-googletrends.js"></script>
-<script src="js/quiz.js?v=17"></script>
+<script src="js/quiz.js?v=18"></script>
 <script src="js/catch-anim.js?v=7"></script>
-<script src="js/run-quiz-ui.js?v=19"></script>
+<script src="js/run-quiz-ui.js?v=21"></script>
 <script src="js/app.js?v=8"></script>
 </body>
 </html>

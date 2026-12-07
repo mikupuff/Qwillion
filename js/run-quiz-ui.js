@@ -21,9 +21,91 @@
   var teamGrid = document.getElementById("teamGrid");
   var playAgainBtn = document.getElementById("playAgainBtn");
 
+  var nextDiveEl = document.getElementById("nextDive");
+
   var quiz = null;
   var awaitingContinue = false;
   var dailyDate = null; // date of the daily being played; null in a random dive
+  var currentDaily = null;
+
+  // ---------- One daily team per day: each catch in a daily is saved on
+  // this device, so a reload picks up where you were, and a finished team is
+  // shown again instead of a new game. ----------
+
+  function savedKey(date) { return "qwillion:daily:" + date; }
+
+  function loadSaved(date) {
+    try {
+      var saved = JSON.parse(localStorage.getItem(savedKey(date)) || "null");
+      return saved && Array.isArray(saved.catches) ? saved : null;
+    } catch (e) { return null; }
+  }
+
+  function saveCatch(caught) {
+    if (!dailyDate) return;
+    var saved = loadSaved(dailyDate) || { catches: [] };
+    saved.catches.push({ id: caught.pokemon.id, tierKey: caught.tierKey, detail: caught.detail });
+    try { localStorage.setItem(savedKey(dailyDate), JSON.stringify(saved)); } catch (e) { /* storage unavailable */ }
+  }
+
+  // ---------- Dive meter: Qwilfish sinks deeper with every point. The depth
+  // reading matches the team screen (10 m per point). The window bottoms out
+  // at the Earth Badge's 450 points, on a curve that moves most early on, so
+  // even a 10-point catch is a visible dive. ----------
+
+  var BOTTOM_SCORE = 450;
+  var diveWindow = document.getElementById("diveWindow");
+  var diveDepthEl = document.getElementById("diveDepth");
+  var shownDepth = 0;
+  var depthTimer = null;
+
+  function setDepth(score, animate) {
+    if (!diveWindow) return;
+    var target = score * 10;
+    diveWindow.style.setProperty("--depth", String(Math.min(1, Math.sqrt(score / BOTTOM_SCORE))));
+    clearInterval(depthTimer);
+    if (!animate || target <= shownDepth) {
+      shownDepth = target;
+      diveDepthEl.textContent = target.toLocaleString() + " m";
+      return;
+    }
+    diveWindow.classList.remove("is-diving");
+    void diveWindow.offsetWidth; // restart the dive animation
+    diveWindow.classList.add("is-diving");
+    var from = shownDepth, steps = 18, step = 0;
+    depthTimer = setInterval(function () {
+      step++;
+      shownDepth = Math.round(from + (target - from) * step / steps);
+      diveDepthEl.textContent = shownDepth.toLocaleString() + " m";
+      if (step >= steps) clearInterval(depthTimer);
+    }, 50);
+  }
+
+  // Milliseconds until midnight in the timezone dailies are released in.
+  function msToMidnight(timeZone) {
+    var parts = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: timeZone, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric" })
+      .formatToParts(new Date()).forEach(function (p) { parts[p.type] = Number(p.value); });
+    return ((24 - parts.hour) * 3600 - parts.minute * 60 - parts.second) * 1000;
+  }
+
+  var nextDiveTimer = null;
+  function showNextDive() {
+    clearInterval(nextDiveTimer);
+    if (!currentDaily) { nextDiveEl.hidden = true; return; }
+    nextDiveEl.hidden = false;
+    if (!currentDaily.isToday || !currentDaily.timeZone) {
+      nextDiveEl.textContent = "That's your team for this dive. Check back for the next daily dive.";
+      return;
+    }
+    function paint() {
+      var mins = Math.max(1, Math.ceil(msToMidnight(currentDaily.timeZone) / 60000));
+      nextDiveEl.textContent = "That's your team for today. Next dive in " +
+        (mins >= 60 ? Math.floor(mins / 60) + "h " : "") + (mins % 60) + "m.";
+    }
+    paint();
+    nextDiveTimer = setInterval(paint, 30000);
+  }
 
   // ---------- Player picks: each daily answer is sent to the API, which
   // replies with how many players gave the same one. ----------
@@ -208,6 +290,7 @@
     awaitingContinue = false;
 
     var resultEl = feedbackEl.firstElementChild;
+    saveCatch(caught);
     sendAnswer(caught, quiz.run.index).then(function (text) {
       resultEl.querySelector(".catch-picks").textContent = text;
     });
@@ -216,6 +299,7 @@
       if (window.QwillionFeatured) window.QwillionFeatured.show(caught.pokemon.id);
       setBallKey(caught.tierKey);
       setProgress(quiz.run.index + 1, quiz.run.length);
+      setDepth(quiz.getRunScore(), true);
       addToTeamRail(caught, teamIndex);
       continueBtn.hidden = false;
       continueBtn.textContent = isLastQuestion ? "See my team →" : "Continue →";
@@ -358,6 +442,9 @@
     });
     teamReveal.hidden = false;
     refreshTeamPicks();
+    // A daily is one team per day: no replay, just when the next one comes.
+    playAgainBtn.hidden = !!dailyDate;
+    if (dailyDate) showNextDive(); else nextDiveEl.hidden = true;
 
     slots.forEach(function (slot, index) {
       var startAt = index * REVEAL_STAGGER_MS;
@@ -370,27 +457,52 @@
     later(function () { showScore(score); }, team.length * REVEAL_STAGGER_MS + 200);
   }
 
+  // Only shown in a random dive (no daily available).
   playAgainBtn.addEventListener("click", function () {
     clearRevealTimers();
     teamReveal.hidden = true;
     card.hidden = false;
-    // Today's daily is played once per load; after that it's random dives.
-    setModeLine(null);
     startNewRun(null);
   });
 
-  // daily: the daily game to play, or null for a random dive.
+  // daily: the daily game to play, or null for a random dive. A daily picks
+  // up from what's saved on this device: the questions you already answered,
+  // or your finished team.
   function startNewRun(daily) {
     resetTeamRail();
     dailyDate = daily ? daily.date : null;
     var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs) : quiz.startRun(RUN_LENGTH);
+    setDepth(0, false);
+    var saved = daily && loadSaved(daily.date);
+    if (saved && saved.catches.length) {
+      try {
+        var adv = null;
+        saved.catches.slice(0, RUN_LENGTH).forEach(function (c, i) {
+          addToTeamRail(quiz.restoreCatch(c), i);
+          adv = quiz.advanceRun();
+        });
+        setDepth(quiz.getRunScore(), false);
+        if (adv.done) {
+          setModeLine(daily, true);
+          showTeamReveal(adv.team, adv.score);
+          return;
+        }
+        q = adv;
+      } catch (err) {
+        console.warn("Qwillion: couldn't restore your saved dive.", err);
+        resetTeamRail();
+        q = quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs);
+        setDepth(0, false);
+      }
+    }
     renderQuestion(q);
   }
 
-  function setModeLine(daily) {
+  function setModeLine(daily, finished) {
     var el = document.getElementById("diveSub");
     if (!el) return;
-    if (!daily) el.textContent = "Random dive. Catch six Pokémon to build a team. No repeats.";
+    if (daily && finished) el.textContent = (daily.isToday ? "You've done today's dive (" : "You've done the latest dive (") + daily.date + "). Here's your team.";
+    else if (!daily) el.textContent = "Random dive. Catch six Pokémon to build a team. No repeats.";
     else if (daily.isToday) el.textContent = "Today's daily dive (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
     else el.textContent = "Latest daily dive (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
   }
@@ -406,7 +518,7 @@
       .then(function (game) {
         if (!game || !Array.isArray(game.questions) || game.questions.length !== RUN_LENGTH) return null;
         game.questions.forEach(function (spec) { quiz.buildQuestion(spec); }); // throws if invalid
-        return { date: game.date, questions: game.questions, picks: game.picks, runs: game.runs, isToday: !!game.isToday };
+        return { date: game.date, questions: game.questions, picks: game.picks, runs: game.runs, isToday: !!game.isToday, timeZone: game.releaseTimeZone };
       })
       .catch(function (err) {
         console.warn("Qwillion: couldn't load the daily.", err);
@@ -427,6 +539,7 @@
       preloadBadges();
       fetchOpeningDaily().then(function (daily) {
         card.removeAttribute("aria-busy");
+        currentDaily = daily;
         setModeLine(daily);
         startNewRun(daily);
       });

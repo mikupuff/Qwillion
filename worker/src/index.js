@@ -2,7 +2,7 @@
 //
 //   POST   /api/dev/login          {"password"}            -> {"token", "expiresAt"}
 //   GET    /api/daily                                       -> {"dates": [...], "today", "releaseTimeZone"}
-//   GET    /api/daily/current                               -> {"date", "questions", "isToday", "today", "picks", "runs"} | 404
+//   GET    /api/daily/current                               -> {"date", "questions", "isToday", "today", "releaseTimeZone", "picks", "runs"} | 404
 //   POST   /api/answers            {"date", "question": 0-5, "pokemonId", "player"} -> {"count", "total"}
 //
 // Player picks: every answer is stored (one per player per question per day)
@@ -87,7 +87,7 @@ async function route(request, env, url) {
     if (!row) return json(404, { error: "No daily published." });
     const questions = JSON.parse(row.questions);
     const { picks, runs } = await dayPicks(env, row.date, questions);
-    return json(200, { date: row.date, questions, isToday: row.date === today, today, picks, runs });
+    return json(200, { date: row.date, questions, isToday: row.date === today, today, releaseTimeZone: releaseTz(env), picks, runs });
   }
 
   if (path === "/api/answers" && method === "POST") return recordAnswer(request, env);

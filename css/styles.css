@@ -135,6 +135,83 @@ hr.rule {
   object-fit: contain;
   filter: drop-shadow(0 0 14px #4de3ff59);
 }
+/* Dive meter: a slice of water Qwilfish sinks through as points add up.
+   --depth runs from 0 (surface) to 1 (600 pts). */
+.dive-window {
+  position: relative;
+  width: 132px;
+  height: 210px;
+  overflow: hidden;
+  border: 3px solid var(--color-lumen-cyan);
+  box-shadow: 0 0 0 3px var(--color-abyss), 0 0 18px #4de3ff40;
+  background: linear-gradient(#2a9fc0, #166187 35%, #0a2942 70%, #04101f);
+}
+/* Gets darker the deeper you go. */
+.dive-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #020812;
+  opacity: calc(var(--depth) * 0.55);
+  transition: opacity 1.2s ease-out;
+  pointer-events: none;
+}
+.dive-fish {
+  position: absolute;
+  left: 50%;
+  top: calc(4px + var(--depth) * (100% - 104px));
+  width: 96px;
+  height: 96px;
+  transform: translateX(-50%);
+  transition: top 1.2s cubic-bezier(0.3, 0.1, 0.25, 1);
+  animation: fish-bob 2.4s ease-in-out infinite;
+  image-rendering: pixelated;
+}
+.dive-window.is-diving .dive-fish { animation: fish-dive 1.2s ease-in-out, fish-bob 2.4s ease-in-out 1.2s infinite; }
+@keyframes fish-bob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -4px); }
+}
+@keyframes fish-dive {
+  0% { transform: translate(-50%, 0) rotate(0deg); }
+  20% { transform: translate(-56%, -6px) rotate(-12deg); }
+  55% { transform: translate(-46%, 4px) rotate(28deg); }
+  80% { transform: translate(-52%, 2px) rotate(-6deg); }
+  100% { transform: translate(-50%, 0) rotate(0deg); }
+}
+.dive-bubbles { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.dive-bubbles i {
+  position: absolute;
+  bottom: -10px;
+  width: 6px;
+  height: 6px;
+  background: #bff3ff;
+  box-shadow: inset -2px -2px 0 #7fd8f0;
+  opacity: 0;
+}
+.dive-bubbles i:nth-child(1) { left: 30%; }
+.dive-bubbles i:nth-child(2) { left: 58%; width: 4px; height: 4px; }
+.dive-bubbles i:nth-child(3) { left: 72%; }
+.dive-window.is-diving .dive-bubbles i { animation: bubble-rise 1.3s ease-out; }
+.dive-window.is-diving .dive-bubbles i:nth-child(2) { animation-delay: 0.15s; }
+.dive-window.is-diving .dive-bubbles i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes bubble-rise {
+  0% { transform: translateY(0); opacity: 0.9; }
+  100% { transform: translateY(-230px); opacity: 0; }
+}
+.dive-depth {
+  color: var(--color-lumen-cyan);
+  text-shadow: var(--text-shadow-pixel);
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+
+.next-dive {
+  color: var(--color-drift);
+  font-size: 18px;
+  margin: 18px 0 0;
+}
+
 .tier-label {
   color: var(--color-lumen-pink);
   text-shadow: var(--text-shadow-pixel);
@@ -1095,6 +1172,8 @@ dialog::backdrop { background: #04101fc2; }
   .ball-key-item, .ball-key-item img, .ball-key-row::after { transition: none; }
   .ball-key-item.is-lit, .team-rail-slot.is-filled { animation: none; }
   .team-slot-points, .team-slot-picks { transition: none; }
+  .dive-fish, .dive-window.is-diving .dive-fish, .dive-window::after { animation: none; transition: none; }
+  .dive-window.is-diving .dive-bubbles i { animation: none; }
   .badge-slot.is-earned img { animation: none; }
   .dialog-close, .menu-nav a, .keep-diving { transition: none; }
 }
@@ -1183,3 +1262,9 @@ body[data-contrast="high"] {
 .dev-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .dev-actions .quiz-next { margin-top: 0; }
 .dev-actions .quiz-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* The in-app "Reduce motion" toggle (a body attribute can't go in @media). */
+body[data-reduce-motion="true"] .dive-fish,
+body[data-reduce-motion="true"] .dive-window.is-diving .dive-fish,
+body[data-reduce-motion="true"] .dive-window::after,
+body[data-reduce-motion="true"] .dive-window.is-diving .dive-bubbles i { animation: none; transition: none; }

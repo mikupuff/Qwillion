@@ -24,6 +24,8 @@
 // Dev tokens are stateless: "<expiry ms>.<HMAC-SHA256 of expiry>", keyed off
 // DEV_PASSWORD, so changing the password logs everyone out.
 
+import { isValidAnswer } from "./game.js";
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GAME_LENGTH = 6;
 const KNOWN_KINDS = new Set(["stat", "region", "type-has", "type-exact", "stage", "no-evolve", "has-mega"]);
@@ -31,6 +33,9 @@ const MAX_BODY = 64 * 1024;
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
+// Most players one network address can answer as, per day. Generous, because
+// a whole dorm or campus can share one address.
+const MAX_PLAYERS_PER_IP_PER_DAY = 20;
 
 export default {
   async fetch(request, env) {
@@ -153,7 +158,27 @@ async function recordAnswer(request, env) {
   }
   const row = await env.DB.prepare("SELECT questions FROM dailies WHERE date = ?").bind(date).first();
   if (!row) return json(404, { error: "No daily for that date." });
-  const key = questionKey(JSON.parse(row.questions)[question]);
+  const spec = JSON.parse(row.questions)[question];
+  const key = questionKey(spec);
+
+  // Only real answers count: the Pokemon has to fit the question, under the
+  // same rules the game uses, and not be one this player already used today.
+  if (!isValidAnswer(spec, key, pokemonId)) return json(400, { error: "Not a valid answer to that question." });
+  const reused = await env.DB.prepare("SELECT 1 FROM answers WHERE player = ? AND date = ? AND pokemon_id = ? AND question != ?")
+    .bind(player, date, pokemonId, key).first();
+  if (reused) return json(400, { error: "Already used that Pokemon today." });
+
+  // Cap how many player ids one network address can answer as each day.
+  const ipHash = await sign(env, "ip:" + date + ":" + (request.headers.get("CF-Connecting-IP") || "local"));
+  const known = await env.DB.prepare("SELECT 1 FROM ip_players WHERE date = ? AND ip_hash = ? AND player = ?")
+    .bind(date, ipHash, player).first();
+  if (!known) {
+    const seen = await env.DB.prepare("SELECT COUNT(*) AS n FROM ip_players WHERE date = ? AND ip_hash = ?")
+      .bind(date, ipHash).first();
+    if (seen.n >= MAX_PLAYERS_PER_IP_PER_DAY) return json(429, { error: "Too many players from this network today." });
+    await env.DB.prepare("INSERT OR IGNORE INTO ip_players (date, ip_hash, player) VALUES (?, ?, ?)")
+      .bind(date, ipHash, player).run();
+  }
 
   // Stored for good in answers (per player, per day). The all-time totals in
   // picks only move if the answer was new: changes() is 0 when the INSERT OR

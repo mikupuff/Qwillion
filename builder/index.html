@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>QWILLION — daily builder</title>
+<link rel="icon" href="assets/qwilfish.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">QWILLION</p>
+    <h1 class="wordmark">daily builder</h1>
+  </header>
+
+  <section class="stage">
+    <p class="dev-note dev-target" id="builderTarget" role="status">Connecting to the API&hellip;</p>
+
+    <div class="dev-tabs" role="tablist">
+      <button type="button" role="tab" class="dev-tab" id="devTabBuilder" aria-selected="true">Daily builder</button>
+      <button type="button" role="tab" class="dev-tab" id="devTabPractice" aria-selected="false">Practice</button>
+    </div>
+
+    <section id="devBuilderPanel">
+      <p class="dive-sub">Pick six questions and publish them for a date. A daily stays hidden until midnight on its date, then every player gets it.</p>
+
+      <div class="quiz-card dev-builder-head">
+        <label class="dev-field">
+          <span class="dev-label">Date</span>
+          <input type="date" id="dailyDate" class="quiz-input dev-input" />
+        </label>
+        <p class="dev-note" id="dailyDateNote"></p>
+        <p class="dev-note" id="dailyGoLive"></p>
+        <div class="dev-scheduled" id="dailyScheduled"></div>
+      </div>
+
+      <ol class="dev-slots" id="dailySlots"></ol>
+
+      <div class="quiz-card dev-publish">
+        <ul class="dev-warnings" id="dailyWarnings"></ul>
+        <div class="dev-actions">
+          <button type="button" class="quiz-submit" id="dailyPublish">Publish daily</button>
+          <button type="button" class="quiz-next" id="dailyRandomAll">Randomize all</button>
+          <button type="button" class="quiz-next" id="dailyDownload">Download JSON</button>
+          <button type="button" class="quiz-next" id="dailyDelete" hidden>Unpublish</button>
+        </div>
+        <p class="dev-note" id="dailyStatus" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section id="devPracticePanel" hidden>
+      <p class="dive-sub">Unlimited practice questions. Same engine, no team limit, repeats allowed.</p>
+
+      <article class="quiz-card" id="devQuizCard" aria-busy="true">
+        <p class="quiz-kicker">Clue</p>
+        <h3 class="quiz-question" id="devQuizQuestion">Loading a question&hellip;</h3>
+
+        <form class="quiz-form" id="devQuizForm" autocomplete="off">
+          <input type="text" id="devQuizInput" class="quiz-input" placeholder="Name a Pok&eacute;mon&hellip;" aria-label="Your guess" />
+          <button type="submit" class="quiz-submit">Dive</button>
+        </form>
+
+        <div class="quiz-feedback" id="devQuizFeedback" role="status" aria-live="polite"></div>
+
+        <button type="button" class="quiz-next" id="devQuizNext">New question &#8635;</button>
+      </article>
+    </section>
+  </section>
+</main>
+
+<script src="js/pixel-bg.js"></script>
+<script src="data/pokemon-stats.js"></script>
+<script src="data/popularity-survey-2019.js"></script>
+<script src="data/popularity-bulbapedia-2026.js"></script>
+<script src="data/popularity-googletrends.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/catch-anim.js"></script>
+<script src="practice.js"></script>
+<script src="builder.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+.git
+.claude
+.dev-password
+.assetsignore
+.gitignore
+worker
+builder
+data/daily
+__pycache__

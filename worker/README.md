@@ -1,0 +1,63 @@
+# Qwillion API
+
+A Cloudflare Worker with a D1 database. It stores the daily games and player picks.
+The site itself stays on GitHub Pages and calls this API (`window.QWILLION_API` in `js/config.js`).
+
+Dailies are made with the builder in `../builder/`, which runs on your own computer (see below).
+Each daily goes live for every player at midnight in `RELEASE_TZ` (`wrangler.toml`, default
+`America/Chicago`). Before then the API won't serve it to anyone but the builder.
+
+## Making tomorrow's daily
+
+```bash
+node builder/server.mjs        # from the repo root; first run creates builder/config.json
+```
+
+Put the live API URL and the live dev password in `builder/config.json` (gitignored), start it
+again, and open http://127.0.0.1:8790. The date defaults to tomorrow. Press **Publish daily**:
+it's stored right away and unlocks at midnight. The password stays in that file and the builder
+server; the page never sees it.
+
+To try things without touching the live site: run the Worker locally (below), then
+`node builder/server.mjs --local`, which publishes to http://localhost:8787 with the password
+from `worker/.dev.vars`.
+
+## Local development
+
+```bash
+cd worker
+npm install
+echo DEV_PASSWORD=pick-a-password > .dev.vars
+npm run migrate:local
+npm run dev            # site + API on http://localhost:8787
+```
+
+Or start the `qwillion` entry in `.claude/launch.json`. The local database lives in `worker/.wrangler/` (gitignored).
+
+## First deploy
+
+1. `npx wrangler login`, which opens Cloudflare in your browser.
+2. `npx wrangler d1 create qwillion`, then paste the printed `database_id` into `wrangler.toml`.
+3. `npm run migrate:remote`
+4. `npx wrangler secret put DEV_PASSWORD`, and type the live dev password.
+5. `npm run deploy`, which prints the Worker URL (`https://qwillion-api.<you>.workers.dev`).
+6. Put that URL in `js/config.js` in place of `REPLACE-ME`.
+7. Copy over the old file-based dailies:
+   `node scripts/seed-from-files.mjs > seed.sql && npx wrangler d1 execute qwillion --remote --file seed.sql`
+8. Commit and push. Pages redeploys the site, which now reads dailies from the API.
+9. Fill in `builder/config.json` with the Worker URL and the live dev password.
+
+## API
+
+| Method | Path | Auth | |
+|---|---|---|---|
+| POST | `/api/dev/login` | | `{password}` gives back `{token, expiresAt}` (12 h). 10 wrong tries per IP per 15 min. |
+| GET | `/api/daily` | optional | `{dates, today, releaseTimeZone}`. Without a token, only dates up to today. |
+| GET | `/api/daily/current` | | Today's daily, or the newest one before it. |
+| GET | `/api/daily/:date` | dev for future dates | One daily. |
+| POST | `/api/answers` | | `{date, question, pokemonId, player}` records a pick, gives back `{count, total}`. Counted once per player per question. |
+| POST | `/api/daily` | dev | `{date, questions}` publishes or overwrites a daily. |
+| DELETE | `/api/daily/:date` | dev | Unpublish. |
+
+"Today" is the date in `RELEASE_TZ`, decided by the server, so a player's clock can't unlock a daily early.
+Browsers can't send dev tokens (CORS doesn't allow `Authorization`); only the local builder server uses them.

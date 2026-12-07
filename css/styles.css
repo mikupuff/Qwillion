@@ -794,6 +794,14 @@ hr.rule {
   transition: opacity 0.3s ease-out 0.2s;
 }
 .team-slot.revealed .team-slot-points { opacity: 1; }
+.team-slot-picks {
+  color: var(--color-drift);
+  font-size: 13px;
+  margin: 2px 0 0;
+  opacity: 0;
+  transition: opacity 0.3s ease-out 0.2s;
+}
+.team-slot.revealed .team-slot-picks { opacity: 1; }
 
 /* Final score on the team screen: counts up after the last ball opens. */
 /* Sits under the team grid and is on screen (empty) before the first
@@ -1086,7 +1094,7 @@ dialog::backdrop { background: #04101fc2; }
   .stage-status { animation: none; }
   .ball-key-item, .ball-key-item img, .ball-key-row::after { transition: none; }
   .ball-key-item.is-lit, .team-rail-slot.is-filled { animation: none; }
-  .team-slot-points { transition: none; }
+  .team-slot-points, .team-slot-picks { transition: none; }
   .badge-slot.is-earned img { animation: none; }
   .dialog-close, .menu-nav a, .keep-diving { transition: none; }
 }

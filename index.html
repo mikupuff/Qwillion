@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/styles.css?v=21" />
+<link rel="stylesheet" href="css/styles.css?v=23" />
 </head>
 <body>
 
@@ -93,6 +93,7 @@
       <a href="#"><span class="symbol">&#128101;</span>Friends</a>
       <a href="#"><span class="symbol">&#9881;</span>Settings</a>
       <a href="#"><span class="symbol">?</span>FAQ</a>
+      <a href="#" id="navUpdates" class="nav-updates"><span class="symbol">&#9998;</span>Updates<span class="nav-dot" id="updatesDot" hidden aria-label="new"></span></a>
     </nav>
     <p class="menu-footer">Qwillion is a fan-made, non-commercial project. Pok&eacute;mon data via PokeAPI. Catch rarity is estimated from Bulbapedia's 2026 most/least-visited article rankings, Google Trends search interest (via poke-trends.com, generation-bias corrected), and a 2019 favorite-Pok&eacute;mon survey. Badge sprites from the Pok&eacute;mon HeartGold/SoulSilver badge case, ripped by Kyo Wolf (The Spriters Resource). Not affiliated with Nintendo, Game Freak, or The Pok&eacute;mon Company.</p>
     <p class="menu-footer">Privacy: your daily answers are saved with a random ID your browser makes, to show how other players answered and to tune catch rarity. No accounts, no cookies, no ads. Your network address is only used, in scrambled form, to limit spam.</p>
@@ -130,6 +131,20 @@
   </div>
 </dialog>
 
+<dialog id="updatesDialog" class="updates-dialog" aria-labelledby="updatesTitle">
+  <div class="updates-panel">
+    <div class="menu-header">
+      <div>
+        <p class="eyebrow small">QWILLION <span class="beta-chip">beta</span></p>
+        <h2 id="updatesTitle">Updates</h2>
+      </div>
+      <button class="dialog-close" id="updatesClose" aria-label="Close updates">&times;</button>
+    </div>
+    <hr class="rule" />
+    <ol class="updates-list" id="updatesList"></ol>
+  </div>
+</dialog>
+
 <script src="js/config.js?v=2"></script>
 <script src="js/pixel-bg.js?v=11"></script>
 <script src="data/pokemon-stats.js?v=2"></script>
@@ -141,6 +156,8 @@
 <script src="js/catch-screen.js?v=2"></script>
 <script src="js/run-quiz-ui.js?v=26"></script>
 <script src="js/skins.js?v=2"></script>
+<script src="data/updates.js?v=2"></script>
+<script src="js/updates.js?v=1"></script>
 <script src="js/app.js?v=11"></script>
 </body>
 </html>

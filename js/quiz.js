@@ -38,13 +38,15 @@
   }
 
   // Region keys this Pokemon counts as originating in (usually just one).
+  // Alternate forms (Heat Rotom, ...) go by their base species' dex number.
   function originsOf(p) {
     if (p.region) return [p.region];
+    var dexId = p.baseSpeciesId || p.id;
     var origins = [];
     for (var i = 0; i < REGION_DEX_RANGES.length; i++) {
-      if (p.id <= REGION_DEX_RANGES[i].lastId) { origins.push(REGION_DEX_RANGES[i].key); break; }
+      if (dexId <= REGION_DEX_RANGES[i].lastId) { origins.push(REGION_DEX_RANGES[i].key); break; }
     }
-    return origins.concat(EXTRA_ORIGINS[p.id] || []);
+    return origins.concat(EXTRA_ORIGINS[dexId] || []);
   }
 
   var ORDINAL_WORDS = ["", "first", "second", "third", "fourth", "fifth", "sixth"];
@@ -58,6 +60,48 @@
     "hisui": "hisuian",
     "paldea": "paldean"
   };
+
+  // Alternate forms (and default forms that have a name of their own) carry
+  // formWords in the data: "wash" for Wash Rotom, "therian" for Therian
+  // Landorus, "incarnate" for plain Landorus. Each is accepted before or
+  // after the base name, alone or with one of these words: "Rotom-Wash",
+  // "Wash Rotom", "Landorus Therian Forme", "Ogerpon Wellspring Mask".
+  // regionFormWords do the same on top of a regional name ("Paldean Tauros
+  // Blaze Breed", "Tauros-Paldea-Aqua").
+  var FORM_SUFFIXES = ["", "forme", "form", "style", "cloak", "mask", "mode", "breed", "rider", "size"];
+
+  function formAliases(baseNames, words) {
+    var out = [];
+    baseNames.forEach(function (base) {
+      words.forEach(function (w) {
+        FORM_SUFFIXES.forEach(function (s) {
+          out.push(base + " " + w + " " + s, w + " " + s + " " + base);
+        });
+      });
+    });
+    return out;
+  }
+
+  function regionAliases(p) {
+    var adjective = REGION_ADJECTIVE[p.region];
+    return [
+      p.baseName + "-" + p.region,
+      p.baseName + "-" + adjective,
+      p.region + " " + p.baseName,
+      adjective + " " + p.baseName
+    ];
+  }
+
+  // Every name a player may type for p, its own name first.
+  function namesFor(p) {
+    var names = [p.name];
+    if (p.region) names = names.concat(regionAliases(p));
+    if (p.formWords) names = names.concat(formAliases([p.baseName || p.name], p.formWords));
+    if (p.regionFormWords) {
+      names = names.concat(formAliases(regionAliases(p).concat([p.baseName]), p.regionFormWords));
+    }
+    return names;
+  }
 
   // Higher/lower stat questions stay the most common. Exact type match
   // ("is X/Y type") is kept intentionally light since most types have far
@@ -175,6 +219,45 @@
       .replace(/[^a-z0-9]/g, "");
   }
 
+  // ---------- Autocorrect ----------
+  // A guess that matches no name is read as the closest name, if it's close
+  // enough to be a typo: no AI, just counting edits. An edit is one letter
+  // added, dropped or changed, or two neighbours swapped ("pikahcu"). How
+  // many edits are allowed grows with the guess's length, and none for three
+  // letters or fewer, so spam and short words don't turn into Pokémon. If two
+  // different Pokémon are equally close, nothing is corrected.
+  function maxTypoEdits(length) {
+    if (length <= 3) return 0;
+    if (length <= 5) return 1;
+    if (length <= 9) return 2;
+    return 3;
+  }
+
+  // Edits between a and b (optimal string alignment distance), or limit + 1
+  // as soon as it's clear they're further apart than limit.
+  function editDistance(a, b, limit) {
+    if (Math.abs(a.length - b.length) > limit) return limit + 1;
+    var prev2 = null, prev = [], cur;
+    for (var j = 0; j <= b.length; j++) prev.push(j);
+    for (var i = 1; i <= a.length; i++) {
+      cur = [i];
+      var rowMin = i;
+      for (j = 1; j <= b.length; j++) {
+        var cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+        var d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (prev2 && i > 1 && j > 1 && a.charCodeAt(i - 1) === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === b.charCodeAt(j - 1)) {
+          d = Math.min(d, prev2[j - 2] + 1);
+        }
+        cur.push(d);
+        if (d < rowMin) rowMin = d;
+      }
+      if (rowMin > limit) return limit + 1;
+      prev2 = prev;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
   function spriteUrl(id) {
     // jsDelivr's mirror of the same PokeAPI/sprites repo - raw.githubusercontent.com
     // is commonly blocked by firewalls/antivirus/ad-blockers (it's a frequent
@@ -256,21 +339,16 @@
   function QwillionQuiz(dataset) {
     this.byId = new Map();
     this.byNormalizedName = new Map();
+    // Real names go in first, so an alias can never take one over.
     dataset.stats.pokemon.forEach(function (p) {
       this.byId.set(p.id, p);
       this.byNormalizedName.set(normalizeName(p.name), p);
-      if (p.region) {
-        var region = p.region;
-        var adjective = REGION_ADJECTIVE[region];
-        [
-          p.baseName + "-" + region,
-          p.baseName + "-" + adjective,
-          region + " " + p.baseName,
-          adjective + " " + p.baseName
-        ].forEach(function (alias) {
-          this.byNormalizedName.set(normalizeName(alias), p);
-        }, this);
-      }
+    }, this);
+    dataset.stats.pokemon.forEach(function (p) {
+      namesFor(p).forEach(function (alias) {
+        var key = normalizeName(alias);
+        if (!this.byNormalizedName.has(key)) this.byNormalizedName.set(key, p);
+      }, this);
     }, this);
 
     this.statSummary = dataset.stats.statSummary;
@@ -280,6 +358,25 @@
     this.current = null;
     this.allTime = null;
   }
+
+  // The Pokémon a typed name means: { pokemon, corrected } (corrected: true
+  // if it was a typo, see Autocorrect above), or null.
+  QwillionQuiz.prototype.findPokemon = function (rawName) {
+    var key = normalizeName(rawName);
+    if (!key) return null;
+    var exact = this.byNormalizedName.get(key);
+    if (exact) return { pokemon: exact, corrected: false };
+    var limit = maxTypoEdits(key.length);
+    if (!limit) return null;
+    var best = null, bestDistance = limit + 1, tied = false;
+    this.byNormalizedName.forEach(function (p, name) {
+      var d = editDistance(key, name, Math.min(limit, bestDistance));
+      if (d < bestDistance) { best = p; bestDistance = d; tied = false; }
+      else if (d === bestDistance && best && p !== best) tied = true;
+    });
+    if (!best || tied || bestDistance > limit) return null;
+    return { pokemon: best, corrected: true };
+  };
 
   function percentileMap(entries) {
     var total = entries.length;
@@ -693,24 +790,26 @@
   };
 
   QwillionQuiz.prototype._checkGuess = function (rawName, state) {
-    var key = normalizeName(rawName);
-    if (!key) {
+    if (!normalizeName(rawName)) {
       return { ok: false, reason: "empty" };
     }
-    var pokemon = this.byNormalizedName.get(key);
-    if (!pokemon) {
+    var found = this.findPokemon(rawName);
+    if (!found) {
       return { ok: false, reason: "unknown", guess: rawName };
     }
+    var pokemon = found.pokemon;
+    var correctedFrom = found.corrected ? rawName : null;
     if (!state.checker(pokemon)) {
       return {
         ok: false,
         reason: "wrong",
         message: state.wrongMessage(pokemon),
         pokemon: pokemon,
-        spriteUrl: spriteUrl(pokemon.id)
+        spriteUrl: spriteUrl(pokemon.id),
+        correctedFrom: correctedFrom
       };
     }
-    return { ok: true, pokemon: pokemon, state: state };
+    return { ok: true, pokemon: pokemon, state: state, correctedFrom: correctedFrom };
   };
 
   QwillionQuiz.prototype.submitGuess = function (rawName) {
@@ -783,11 +882,11 @@
   QwillionQuiz.prototype.submitRunGuess = function (rawName) {
     if (!this.run) throw new Error("No active run");
     var state = this.run.questions[this.run.index];
-    var key = normalizeName(rawName);
-    if (!key) return { ok: false, reason: "empty" };
+    if (!normalizeName(rawName)) return { ok: false, reason: "empty" };
 
-    var pokemon = this.byNormalizedName.get(key);
-    if (!pokemon) return { ok: false, reason: "unknown", guess: rawName };
+    var found = this.findPokemon(rawName);
+    if (!found) return { ok: false, reason: "unknown", guess: rawName };
+    var pokemon = found.pokemon;
 
     if (this.run.usedPokemonIds.has(pokemon.id)) {
       return {
@@ -795,6 +894,7 @@
         reason: "used",
         pokemon: pokemon,
         spriteUrl: spriteUrl(pokemon.id),
+        correctedFrom: found.corrected ? rawName : null,
         message: pokemon.name + " is already on your team this run — try a different Pokémon."
       };
     }
@@ -822,6 +922,7 @@
     return {
       ok: true,
       caught: caught,
+      correctedFrom: result.correctedFrom,
       poolSize: state.poolSize,
       isLastQuestion: this.run.index === this.run.length - 1
     };

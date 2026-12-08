@@ -519,6 +519,7 @@
     return fetch((window.QWILLION_API || "") + "/api/daily/current", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (game) {
+        if (game && game.allTime) quiz.setAllTimePicks(game.allTime); // counts for random dives too
         if (!game || !Array.isArray(game.questions) || game.questions.length !== RUN_LENGTH) return null;
         game.questions.forEach(function (spec) { quiz.buildQuestion(spec); }); // throws if invalid
         return { date: game.date, questions: game.questions, picks: game.picks, runs: game.runs, isToday: !!game.isToday, timeZone: game.releaseTimeZone };

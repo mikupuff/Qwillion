@@ -55,7 +55,7 @@ Or start the `qwillion` entry in `.claude/launch.json`. The local database lives
 |---|---|---|---|
 | POST | `/api/dev/login` | | `{password}` gives back `{token, expiresAt}` (12 h). 10 wrong tries per IP per 15 min. |
 | GET | `/api/daily` | optional | `{dates, today, releaseTimeZone}`. Without a token, only dates up to today. |
-| GET | `/api/daily/current` | | Today's daily, or the newest one before it. |
+| GET | `/api/daily/current` | | Today's daily, or the newest one before it, with today's `picks`/`runs` and `allTime` (how often each Pokemon is picked when it could be, from every day before today; worked out once a day). |
 | GET | `/api/daily/:date` | dev for future dates | One daily. |
 | POST | `/api/answers` | | `{date, question, pokemonId, player}` records a pick for today's (or yesterday's) daily, gives back that day's `{count, total}`. Must be a valid answer not already used by that player that day. Counted once per player per question; at most 20 players per network per day; rate-limited. |
 | POST | `/api/daily` | dev | `{date, questions}` publishes or overwrites a daily. |

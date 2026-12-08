@@ -2,13 +2,15 @@
 //
 //   POST   /api/dev/login          {"password"}            -> {"token", "expiresAt"}
 //   GET    /api/daily                                       -> {"dates": [...], "today", "releaseTimeZone"}
-//   GET    /api/daily/current                               -> {"date", "questions", "isToday", "today", "releaseTimeZone", "picks", "runs"} | 404
+//   GET    /api/daily/current                               -> {"date", "questions", "isToday", "today", "releaseTimeZone", "picks", "runs", "allTime"} | 404
 //   POST   /api/answers            {"date", "question": 0-5, "pokemonId", "player"} -> {"count", "total"}
 //
 // Player picks: every answer is stored (one per player per question per day)
 // for future games. "picks" and "runs" cover only that day's daily: per
 // question {pokemonId: times picked today}, and how many players finished
-// all six today. The site decides how much they count towards scoring.
+// all six today. "allTime" is how often each Pokemon gets picked when it
+// could be, from every day before today: {answers, rates: {pokemonId:
+// [obscurity, expected picks]}}. The site decides how much they all count.
 //   GET    /api/daily/YYYY-MM-DD                            -> {"date", "questions", "publishedAt"} | 404
 //   POST   /api/daily              {"date", "questions"}    (dev token)
 //   DELETE /api/daily/YYYY-MM-DD                            (dev token)
@@ -31,7 +33,7 @@
 // Per-day pick counts are kept as running totals, so reading them costs the
 // same however many people play.
 
-import { isValidAnswer } from "./game.js";
+import { isValidAnswer, allTimeRates } from "./game.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GAME_LENGTH = 6;
@@ -124,8 +126,8 @@ async function route(request, env, url) {
       .bind(today).first();
     if (!row) return json(404, { error: "No daily published." });
     const questions = JSON.parse(row.questions);
-    const { picks, runs } = await dayPicks(env, row.date, questions);
-    const body = { date: row.date, questions, isToday: row.date === today, today, releaseTimeZone: releaseTz(env), picks, runs };
+    const [{ picks, runs }, allTime] = await Promise.all([dayPicks(env, row.date, questions), allTimePicks(env, today)]);
+    const body = { date: row.date, questions, isToday: row.date === today, today, releaseTimeZone: releaseTz(env), picks, runs, allTime };
     currentCache = { today, at: Date.now(), body };
     return json(200, body);
   }
@@ -191,6 +193,34 @@ async function dayPicks(env, date, questions) {
   return { picks: keys.map((k) => byKey[k] || {}), runs: finished.results[0]?.runs || 0 };
 }
 
+// How often each Pokemon gets picked when it could be, from every day before
+// today (see allTimeRates in game.js). Today is left out, so the numbers stay
+// fixed all day and everyone playing a daily is scored the same way by them;
+// today's own picks reach scoring through dayPicks instead. Worked out once a
+// day, the first time it's asked for, and kept in the all_time table.
+let allTimeCache = null;
+
+async function allTimePicks(env, today) {
+  const through = addDays(today, -1);
+  if (allTimeCache?.through === through) return allTimeCache.data;
+  const row = await env.DB.prepare("SELECT through, answers, rates FROM all_time WHERE id = 1").first();
+  let data;
+  if (row && row.through === through) {
+    data = { answers: row.answers, rates: JSON.parse(row.rates) };
+  } else {
+    const sums = await env.DB.prepare(
+      "SELECT question, pokemon_id, SUM(count) AS count FROM day_picks WHERE date <= ? GROUP BY question, pokemon_id"
+    ).bind(through).all();
+    data = allTimeRates(sums.results);
+    await env.DB.prepare(
+      "INSERT INTO all_time (id, through, answers, rates) VALUES (1, ?1, ?2, ?3) " +
+        "ON CONFLICT(id) DO UPDATE SET through = excluded.through, answers = excluded.answers, rates = excluded.rates"
+    ).bind(through, data.answers, JSON.stringify(data.rates)).run();
+  }
+  allTimeCache = { through, data };
+  return data;
+}
+
 async function recordAnswer(request, env) {
   if (!env.IP_SALT) return json(503, { error: "Answers aren't being recorded right now." });
   const network = networkOf(request);
@@ -215,7 +245,7 @@ async function recordAnswer(request, env) {
 
   // Only real answers count: the Pokemon has to fit the question, under the
   // same rules the game uses, and not be one this player already used today.
-  if (!isValidAnswer(spec, key, pokemonId)) return json(400, { error: "Not a valid answer to that question." });
+  if (!isValidAnswer(key, pokemonId)) return json(400, { error: "Not a valid answer to that question." });
   const reused = await env.DB.prepare("SELECT 1 FROM answers WHERE player = ? AND date = ? AND pokemon_id = ? AND question != ?")
     .bind(player, date, pokemonId, key).first();
   if (reused) return json(400, { error: "Already used that Pokemon today." });

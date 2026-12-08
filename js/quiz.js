@@ -108,6 +108,21 @@
   var PLAYER_WEIGHT_MAX = 0.75;
   var PLAYER_WEIGHT_HALFWAY = 50; // runs at which players count for half of the max
 
+  // All-time picks: how often each Pokemon gets picked when it's a valid
+  // answer, over every past daily (worked out by the API). This blends into
+  // the three lists for every question, daily or random, before today's
+  // picks do. It counts for nothing until ALL_TIME_MIN_ANSWERS answers are
+  // in; from there its share grows with them:
+  // ALL_TIME_WEIGHT_MAX * answers / (answers + ALL_TIME_WEIGHT_HALFWAY), so
+  // about 12% at 5,000 answers, 30% at 20,000, 50% at 100,000, never more
+  // than 60%. Each Pokemon's share is scaled down again by how much evidence
+  // it has: expected / (expected + ALL_TIME_EVIDENCE_HALFWAY), where expected
+  // is the picks it would have had if every valid answer were equally likely.
+  var ALL_TIME_MIN_ANSWERS = 5000;
+  var ALL_TIME_WEIGHT_MAX = 0.6;
+  var ALL_TIME_WEIGHT_HALFWAY = 20000;
+  var ALL_TIME_EVIDENCE_HALFWAY = 5;
+
   // Tiers are assigned per-question, relative only to the Pokemon that
   // actually satisfy that question's condition (not against the whole
   // roster). Within that pool, sorted from most to least popular, each tier
@@ -207,6 +222,21 @@
     return PLAYER_WEIGHT_MAX * runs / (runs + PLAYER_WEIGHT_HALFWAY);
   }
 
+  function allTimeWeight(answers) {
+    if (!answers || answers < ALL_TIME_MIN_ANSWERS) return 0;
+    return ALL_TIME_WEIGHT_MAX * answers / (answers + ALL_TIME_WEIGHT_HALFWAY);
+  }
+
+  // allTime: {answers, rates: {pokemonId: [obscurity 0-1, expected picks]}}
+  // from the API. Returns the Pokemon's popularity score with it blended in.
+  function blendAllTime(id, score, allTime) {
+    var w = allTime ? allTimeWeight(allTime.answers) : 0;
+    var rate = w && allTime.rates && allTime.rates[id];
+    if (!rate) return score;
+    var share = w * rate[1] / (rate[1] + ALL_TIME_EVIDENCE_HALFWAY);
+    return share * rate[0] + (1 - share) * score;
+  }
+
   function blendPicks(pool, picks, runs) {
     var w = playerWeight(runs);
     if (!picks || !w) return pool;
@@ -248,6 +278,7 @@
     this._buildTypeIndex();
     this._buildStageIndex();
     this.current = null;
+    this.allTime = null;
   }
 
   function percentileMap(entries) {
@@ -630,11 +661,19 @@
     return { text: state.text, poolSize: state.poolSize, poolIds: state.poolIds, byTier: byTier };
   };
 
+  // All-time pick rates from the API ({answers, rates}), used by every
+  // question from now on. See ALL_TIME_MIN_ANSWERS for when they count.
+  QwillionQuiz.prototype.setAllTimePicks = function (allTime) {
+    this.allTime = allTime && typeof allTime === "object" ? allTime : null;
+  };
+
   QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs) {
     var popularity = this.popularity;
+    var allTime = this.allTime;
     var pool = generated.poolIds.map(function (id) {
       var score = popularity.get(id);
-      return { id: id, popularityScore: score === undefined ? UNRANKED_POPULARITY : score };
+      score = score === undefined ? UNRANKED_POPULARITY : score;
+      return { id: id, popularityScore: blendAllTime(id, score, allTime) };
     });
     return {
       kind: generated.kind,
@@ -865,5 +904,6 @@
     return QwillionQuiz.BADGES.filter(function (b) { return score >= b.minScore; }).length;
   };
   QwillionQuiz.playerWeight = playerWeight; // share of scoring given to player picks
+  QwillionQuiz.allTimeWeight = allTimeWeight; // share of scoring given to all-time picks, before evidence
   window.QwillionQuiz = QwillionQuiz;
 })();

@@ -12,7 +12,8 @@
   var formEl = document.getElementById("runForm");
   var inputEl = document.getElementById("runInput");
   var feedbackEl = document.getElementById("runFeedback");
-  var continueBtn = document.getElementById("runContinue");
+  // The Dive button turns into Continue after a catch (setContinue).
+  var submitBtn = document.getElementById("runSubmit");
 
   var ballKeyEl = document.getElementById("ballKey");
   var teamRailSlots = document.getElementById("teamRailSlots");
@@ -46,39 +47,6 @@
     var saved = loadSaved(dailyDate) || { catches: [] };
     saved.catches.push({ id: caught.pokemon.id, tierKey: caught.tierKey, detail: caught.detail });
     try { localStorage.setItem(savedKey(dailyDate), JSON.stringify(saved)); } catch (e) { /* storage unavailable */ }
-  }
-
-  // ---------- Dive meter: Qwilfish sinks deeper with every point. The depth
-  // reading matches the team screen (10 m per point). The window bottoms out
-  // at the Earth Badge's 450 points, on a curve that moves most early on, so
-  // even a 10-point catch is a visible dive. ----------
-
-  var BOTTOM_SCORE = 450;
-  var diveWindow = document.getElementById("diveWindow");
-  var diveDepthEl = document.getElementById("diveDepth");
-  var shownDepth = 0;
-  var depthTimer = null;
-
-  function setDepth(score, animate) {
-    if (!diveWindow) return;
-    var target = score * 10;
-    diveWindow.style.setProperty("--depth", String(Math.min(1, Math.sqrt(score / BOTTOM_SCORE))));
-    clearInterval(depthTimer);
-    if (!animate || target <= shownDepth) {
-      shownDepth = target;
-      diveDepthEl.textContent = target.toLocaleString() + " m";
-      return;
-    }
-    diveWindow.classList.remove("is-diving");
-    void diveWindow.offsetWidth; // restart the dive animation
-    diveWindow.classList.add("is-diving");
-    var from = shownDepth, steps = 18, step = 0;
-    depthTimer = setInterval(function () {
-      step++;
-      shownDepth = Math.round(from + (target - from) * step / steps);
-      diveDepthEl.textContent = shownDepth.toLocaleString() + " m";
-      if (step >= steps) clearInterval(depthTimer);
-    }, 50);
   }
 
   // Milliseconds until midnight in the timezone dailies are released in.
@@ -250,9 +218,26 @@
     feedbackEl.removeAttribute("data-state");
     inputEl.value = "";
     inputEl.disabled = false;
-    continueBtn.hidden = true;
-    awaitingContinue = false;
+    setContinue(null);
     inputEl.focus();
+  }
+
+  // label: "Continue →" / "See my team →" to turn Dive into Continue, or
+  // null to turn it back.
+  function setContinue(label) {
+    awaitingContinue = !!label;
+    submitBtn.textContent = label || "Dive";
+    submitBtn.classList.toggle("is-continue", awaitingContinue);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+  }
+
+  // "Read “pikahcu” as Pikachu." when autocorrect fixed a typo, else "".
+  function correctedNote(result, pokemon, className) {
+    if (!result.correctedFrom) return "";
+    return '<p class="' + className + '">Read “' + escapeHtml(result.correctedFrom) + '” as ' + pokemon.name + ".</p>";
   }
 
   function renderUnknown(guess) {
@@ -263,20 +248,50 @@
     feedbackEl.replaceChildren(msg);
   }
 
+  // The throw plays full-screen (js/catch-screen.js), and the card below
+  // keeps the result. With motion reduced it plays in the card instead.
+  // onShown runs when the result is in; onBack once the page is back.
+  function playCatch(resultEl, opts, onShown, onBack) {
+    var stage = resultEl.querySelector(".catch-stage");
+    var shown = window.QwillionCatchScreen && window.QwillionCatchScreen.show(opts, function () {
+      stage.classList.add(opts.caught ? "is-caught" : "is-missed", "is-static");
+      resultEl.classList.add("is-revealed");
+      onShown();
+    }, onBack);
+    if (shown) return;
+    window.QwillionCatchAnim.play(stage, opts.caught, function () {
+      resultEl.classList.add("is-revealed");
+      onShown();
+      onBack();
+    });
+  }
+
   function renderMiss(result) {
     feedbackEl.setAttribute("data-state", "wrong");
     feedbackEl.innerHTML =
       '<div class="catch-result catch-result-miss">' +
         window.QwillionCatchAnim.stageMarkup(result.spriteUrl, result.pokemon.name, BALL_POKE) +
-        '<div class="catch-info"><p class="feedback-message">' + result.message + "</p></div>" +
+        '<div class="catch-info"><p class="feedback-message">' + result.message + "</p>" +
+          correctedNote(result, result.pokemon, "catch-corrected") + "</div>" +
       "</div>";
-    var resultEl = feedbackEl.firstElementChild;
-    window.QwillionCatchAnim.play(resultEl.querySelector(".catch-stage"), false, function () {
-      resultEl.classList.add("is-revealed");
+    inputEl.disabled = true;
+    playCatch(feedbackEl.firstElementChild, {
+      caught: false,
+      name: result.pokemon.name,
+      spriteUrl: result.spriteUrl,
+      ballUrl: BALL_POKE,
+      infoHtml: '<p class="catch-screen-name">' + result.pokemon.name + "</p>" +
+        '<p class="catch-screen-miss">' + result.message + "</p>" +
+        correctedNote(result, result.pokemon, "catch-screen-corrected")
+    }, function () {}, function () {
+      inputEl.disabled = false;
+      inputEl.value = "";
+      inputEl.focus();
     });
   }
 
-  function renderCaught(caught, isLastQuestion) {
+  function renderCaught(caught, isLastQuestion, correctedFrom) {
+    var corrected = { correctedFrom: correctedFrom };
     var teamIndex = quiz.run.team.length - 1;
     feedbackEl.setAttribute("data-state", "correct");
     feedbackEl.innerHTML =
@@ -286,39 +301,53 @@
           '<p class="catch-name">' + caught.pokemon.name + '</p>' +
           '<p class="catch-stat">' + caught.detail + "</p>" +
           '<p class="catch-stat catch-picks"></p>' +
+          correctedNote(corrected, caught.pokemon, "catch-corrected") +
         "</div>" +
+        (window.QwillionFeatured ? window.QwillionFeatured.markup() : "") +
       "</div>";
     inputEl.disabled = true;
-    continueBtn.hidden = true;
-    awaitingContinue = false;
+    submitBtn.disabled = true;
+    setContinue(null);
 
     var resultEl = feedbackEl.firstElementChild;
+    if (window.QwillionFeatured) window.QwillionFeatured.show(caught.pokemon.id, resultEl.querySelector(".catch-dex"));
     saveCatch(caught);
     sendAnswer(caught, quiz.run.index).then(function (text) {
       resultEl.querySelector(".catch-picks").textContent = text;
     });
-    window.QwillionCatchAnim.play(resultEl.querySelector(".catch-stage"), true, function () {
-      resultEl.classList.add("is-revealed");
-      if (window.QwillionFeatured) window.QwillionFeatured.show(caught.pokemon.id);
+    playCatch(resultEl, {
+      caught: true,
+      name: caught.pokemon.name,
+      spriteUrl: caught.spriteUrl,
+      ballUrl: caught.tierSprite,
+      infoHtml: '<p class="catch-screen-name">' + caught.pokemon.name + "</p>" +
+        '<p class="catch-screen-tier" style="color:' + caught.tierColor + '">' +
+          '<img src="' + caught.tierSprite + '" alt="" />' + caught.tierLabel +
+          ' <span class="catch-screen-points">+' + caught.tierPoints + "</span></p>" +
+        '<p class="catch-screen-desc">' + caught.tierDescription + "</p>" +
+        correctedNote(corrected, caught.pokemon, "catch-screen-corrected")
+    }, function () {
       setBallKey(caught.tierKey);
       setProgress(quiz.run.index + 1, quiz.run.length);
-      setDepth(quiz.getRunScore(), true);
       addToTeamRail(caught, teamIndex);
-      continueBtn.hidden = false;
-      continueBtn.textContent = isLastQuestion ? "See my team →" : "Continue →";
-      awaitingContinue = true;
+      submitBtn.disabled = false;
+      setContinue(isLastQuestion ? "See my team →" : "Continue →");
+    }, function () {
+      submitBtn.focus();
     });
   }
 
   formEl.addEventListener("submit", function (e) {
     e.preventDefault();
-    if (!quiz || inputEl.disabled || awaitingContinue) return;
+    if (!quiz) return;
+    if (awaitingContinue) { advance(); return; }
+    if (inputEl.disabled) return;
     var guess = inputEl.value.trim();
     if (!guess) return;
 
     var result = quiz.submitRunGuess(guess);
     if (result.ok) {
-      renderCaught(result.caught, result.isLastQuestion);
+      renderCaught(result.caught, result.isLastQuestion, result.correctedFrom);
       return;
     }
 
@@ -329,15 +358,14 @@
     }
   });
 
-  continueBtn.addEventListener("click", function () {
-    if (!quiz || !awaitingContinue) return;
+  function advance() {
     var adv = quiz.advanceRun();
     if (adv.done) {
       showTeamReveal(adv.team, adv.score);
     } else {
       renderQuestion(adv);
     }
-  });
+  }
 
   function buildTeamSlot(member) {
     var slot = document.createElement("div");
@@ -475,7 +503,6 @@
     resetTeamRail();
     dailyDate = daily ? daily.date : null;
     var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs) : quiz.startRun(RUN_LENGTH);
-    setDepth(0, false);
     var saved = daily && loadSaved(daily.date);
     if (saved && saved.catches.length) {
       try {
@@ -484,7 +511,6 @@
           addToTeamRail(quiz.restoreCatch(c), i);
           adv = quiz.advanceRun();
         });
-        setDepth(quiz.getRunScore(), false);
         if (adv.done) {
           setModeLine(daily, true);
           showTeamReveal(adv.team, adv.score);
@@ -495,7 +521,6 @@
         console.warn("Qwillion: couldn't restore your saved dive.", err);
         resetTeamRail();
         q = quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs);
-        setDepth(0, false);
       }
     }
     renderQuestion(q);

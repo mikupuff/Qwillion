@@ -84,8 +84,25 @@ hr.rule {
 .page {
   width: min(100%, 560px);
   margin: 0 auto;
-  padding: 90px 22px 60px;
+  padding: 18px 22px 60px;
   text-align: center;
+}
+
+/* The QWILLION line sits level with the corner buttons; your fish (js/skins.js) beside it. */
+.hero-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 0;
+}
+.hero-fish {
+  width: 56px;
+  height: 56px;
+  margin: -8px -6px -8px -14px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px #4de3ff40);
 }
 
 .eyebrow {
@@ -110,101 +127,7 @@ hr.rule {
 
 /* ---------- Stage ---------- */
 
-.stage { margin-top: 46px; }
-
-.stage-status {
-  color: var(--color-drift);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  font-size: 14px;
-  text-shadow: var(--text-shadow-pixel);
-  animation: blink 2.2s steps(2, end) infinite;
-}
-@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
-
-.tier-badge {
-  margin: 22px auto 0;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.tier-sprite {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  filter: drop-shadow(0 0 14px #4de3ff59);
-}
-/* Dive meter: a slice of water Qwilfish sinks through as points add up.
-   --depth runs from 0 (surface) to 1 (600 pts). */
-.dive-window {
-  position: relative;
-  width: 132px;
-  height: 210px;
-  overflow: hidden;
-  border: 3px solid var(--color-lumen-cyan);
-  box-shadow: 0 0 0 3px var(--color-abyss), 0 0 18px #4de3ff40;
-  background: linear-gradient(#2a9fc0, #166187 35%, #0a2942 70%, #04101f);
-}
-/* Gets darker the deeper you go. */
-.dive-window::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: #020812;
-  opacity: calc(var(--depth) * 0.55);
-  transition: opacity 1.2s ease-out;
-  pointer-events: none;
-}
-.dive-fish {
-  position: absolute;
-  left: 50%;
-  top: calc(4px + var(--depth) * (100% - 104px));
-  width: 96px;
-  height: 96px;
-  transform: translateX(-50%);
-  transition: top 1.2s cubic-bezier(0.3, 0.1, 0.25, 1);
-  animation: fish-bob 2.4s ease-in-out infinite;
-  image-rendering: pixelated;
-}
-.dive-window.is-diving .dive-fish { animation: fish-dive 1.2s ease-in-out, fish-bob 2.4s ease-in-out 1.2s infinite; }
-@keyframes fish-bob {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, -4px); }
-}
-@keyframes fish-dive {
-  0% { transform: translate(-50%, 0) rotate(0deg); }
-  20% { transform: translate(-56%, -6px) rotate(-12deg); }
-  55% { transform: translate(-46%, 4px) rotate(28deg); }
-  80% { transform: translate(-52%, 2px) rotate(-6deg); }
-  100% { transform: translate(-50%, 0) rotate(0deg); }
-}
-.dive-bubbles { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.dive-bubbles i {
-  position: absolute;
-  bottom: -10px;
-  width: 6px;
-  height: 6px;
-  background: #bff3ff;
-  box-shadow: inset -2px -2px 0 #7fd8f0;
-  opacity: 0;
-}
-.dive-bubbles i:nth-child(1) { left: 30%; }
-.dive-bubbles i:nth-child(2) { left: 58%; width: 4px; height: 4px; }
-.dive-bubbles i:nth-child(3) { left: 72%; }
-.dive-window.is-diving .dive-bubbles i { animation: bubble-rise 1.3s ease-out; }
-.dive-window.is-diving .dive-bubbles i:nth-child(2) { animation-delay: 0.15s; }
-.dive-window.is-diving .dive-bubbles i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes bubble-rise {
-  0% { transform: translateY(0); opacity: 0.9; }
-  100% { transform: translateY(-230px); opacity: 0; }
-}
-.dive-depth {
-  color: var(--color-lumen-cyan);
-  text-shadow: var(--text-shadow-pixel);
-  font-size: 20px;
-  letter-spacing: 0.08em;
-}
+.stage { margin-top: 34px; }
 
 .next-dive {
   color: var(--color-drift);
@@ -233,16 +156,6 @@ hr.rule {
   text-shadow: var(--text-shadow-pixel);
   font-size: 16px;
   margin: 0 0 30px;
-}
-
-.section-kicker {
-  color: var(--color-sand);
-  text-shadow: var(--text-shadow-pixel);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-size: 13px;
-  text-align: left;
-  margin: 34px 0 10px;
 }
 
 /* ---------- Quiz card ---------- */
@@ -310,6 +223,11 @@ hr.rule {
   transition: background .15s, transform 60ms steps(2, end);
 }
 .quiz-submit:hover { background: #ff9d90; }
+/* After a catch the Dive button is the Continue button. */
+.quiz-submit.is-continue { background: var(--color-lumen-cyan); box-shadow: 0 0 0 2px var(--color-abyss), 0 3px 0 2px #16758a; }
+.quiz-submit.is-continue:hover { background: #8eeeff; }
+.quiz-submit:focus-visible { outline: 2px solid var(--color-foam); outline-offset: 3px; }
+.quiz-submit:disabled { opacity: 0.6; cursor: default; }
 .quiz-submit:active { transform: translateY(2px); box-shadow: 0 0 0 2px var(--color-abyss), 0 1px 0 2px #a8392e; }
 
 .quiz-feedback {
@@ -326,6 +244,7 @@ hr.rule {
 
 .catch-result {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   border-top: 1px dashed var(--hairline);
@@ -376,6 +295,20 @@ hr.rule {
   transition: opacity 0.3s ease-out;
 }
 .catch-result.is-revealed .catch-info { opacity: 1; }
+
+/* The Pokédex entry under a catch (js/app.js: QwillionFeatured). */
+.catch-dex {
+  flex-basis: 100%;
+  text-align: left;
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+.catch-result.is-revealed .catch-dex { opacity: 1; }
+.catch-dex .dex-number { display: inline-block; margin: 0 10px 0 0; vertical-align: middle; }
+.catch-dex .dex-types { display: inline-flex; vertical-align: middle; }
+.catch-dex .dex-flavor { margin-top: 14px; padding-top: 12px; font-size: 16px; }
+.catch-dex .dex-stats { margin-top: 14px; }
+.catch-dex .dex-meta { margin: 16px 0 0; }
 
 /* Percentages of 1.6s. 0-31%: thrown in from the left, spinning, and
    strikes the Pokemon (~0.5s). 31-44%: bounces back up and away. 44-58%:
@@ -685,45 +618,11 @@ hr.rule {
   white-space: nowrap;
 }
 
-/* ---------- Dex card ---------- */
-
-.dex-card {
-  text-align: left;
-  background: var(--panel-bg);
-  box-shadow: 0 0 0 3px var(--color-abyss), 0 0 0 6px var(--frame-light), 0 0 0 9px var(--color-abyss), 9px 9px 0 6px #04101fb3;
-  padding: 24px 22px 22px;
-}
-
-.dex-card-top {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.dex-art {
-  flex: none;
-  width: 110px;
-  height: 110px;
-  display: grid;
-  place-items: center;
-  background: #0b1526bf;
-  box-shadow: 0 0 0 2px var(--hairline);
-}
-.dex-sprite { width: 88px; height: 88px; object-fit: contain; }
-
-.dex-id { min-width: 0; }
 .dex-number {
   color: var(--color-drift);
   letter-spacing: 0.1em;
   font-size: 16px;
   margin: 0;
-}
-.dex-name {
-  color: var(--color-foam);
-  letter-spacing: 0.05em;
-  font-size: clamp(24px, 6vw, 30px);
-  font-weight: 400;
-  margin: 2px 0 8px;
 }
 .dex-types { display: flex; gap: 8px; flex-wrap: wrap; }
 .type-chip {
@@ -987,22 +886,6 @@ hr.rule {
   .catch-stage.is-missed .catch-ball { opacity: 0; }
 }
 
-.keep-diving {
-  display: inline-block;
-  margin-top: 30px;
-  color: var(--color-abyss);
-  background: var(--color-lumen-cyan);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  text-decoration: none;
-  padding: 12px 20px 10px;
-  font-size: 18px;
-  box-shadow: 0 0 0 2px var(--color-abyss), 0 3px 0 2px #16758a, 0 0 16px #4de3ff59;
-  transition: background .15s, transform 60ms steps(2, end);
-}
-.keep-diving:hover { background: #8eeeff; }
-.keep-diving:active { transform: translateY(2px); box-shadow: 0 0 0 2px var(--color-abyss), 0 1px 0 2px #16758a; }
-
 /* ---------- Dialogs ---------- */
 
 dialog {
@@ -1112,6 +995,31 @@ dialog::backdrop { background: #04101fc2; }
 }
 
 .pref-list { display: flex; flex-direction: column; margin-top: 4px; }
+
+/* Fish skins (js/skins.js) */
+.pref.pref-skins { flex-direction: column; align-items: stretch; gap: 12px; }
+.pref-skins .pref-desc { max-width: none; }
+.skin-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 6px;
+  padding: 4px;
+}
+.skin-option {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: #0b1526bf;
+  border: 0;
+  box-shadow: 0 0 0 2px #060d1ae6;
+  cursor: pointer;
+}
+.skin-option img { width: 100%; height: 100%; image-rendering: pixelated; }
+.skin-option:hover, .skin-option:focus-visible { outline: 2px solid var(--color-drift); outline-offset: 0; }
+.skin-option[aria-checked="true"] { outline: 2px solid var(--color-lumen-cyan); outline-offset: 0; background: #123048; }
+.skin-option.is-locked { cursor: not-allowed; }
+.skin-option.is-locked img { filter: brightness(0) opacity(0.45); }
 .pref {
   display: flex;
   justify-content: space-between;
@@ -1162,20 +1070,14 @@ dialog::backdrop { background: #04101fc2; }
 @media (max-width: 420px) {
   .menu-nav { gap: 12px; }
   .menu-nav a { min-height: 70px; font-size: 14px; }
-  .dex-card-top { gap: 12px; }
-  .dex-art { width: 88px; height: 88px; }
-  .dex-sprite { width: 68px; height: 68px; }
 }
 
 @media (prefers-reduced-motion: reduce), body[data-reduce-motion="true"] {
-  .stage-status { animation: none; }
   .ball-key-item, .ball-key-item img, .ball-key-row::after { transition: none; }
   .ball-key-item.is-lit, .team-rail-slot.is-filled { animation: none; }
   .team-slot-points, .team-slot-picks { transition: none; }
-  .dive-fish, .dive-window.is-diving .dive-fish, .dive-window::after { animation: none; transition: none; }
-  .dive-window.is-diving .dive-bubbles i { animation: none; }
   .badge-slot.is-earned img { animation: none; }
-  .dialog-close, .menu-nav a, .keep-diving { transition: none; }
+  .dialog-close, .menu-nav a { transition: none; }
 }
 
 body[data-contrast="high"] {
@@ -1263,8 +1165,107 @@ body[data-contrast="high"] {
 .dev-actions .quiz-next { margin-top: 0; }
 .dev-actions .quiz-submit:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* The in-app "Reduce motion" toggle (a body attribute can't go in @media). */
-body[data-reduce-motion="true"] .dive-fish,
-body[data-reduce-motion="true"] .dive-window.is-diving .dive-fish,
-body[data-reduce-motion="true"] .dive-window::after,
-body[data-reduce-motion="true"] .dive-window.is-diving .dive-bubbles i { animation: none; transition: none; }
+/* A throw's last frame without playing it (after the full-screen catch,
+   or when a tap skipped ahead). */
+.catch-stage.is-static .catch-ball,
+.catch-stage.is-static .catch-sprite { animation: none; }
+.catch-stage.is-static.is-caught .catch-ball { opacity: 1; transform: none; }
+.catch-stage.is-static.is-caught .catch-sprite { opacity: 0; }
+.catch-stage.is-static.is-missed .catch-ball { opacity: 0; }
+
+/* ---------- Full-screen catch (js/catch-screen.js) ---------- */
+.page, .menu-trigger, .settings-trigger { transition: opacity 0.22s ease-out; }
+body.is-catch-screen .page,
+body.is-catch-screen .menu-trigger,
+body.is-catch-screen .settings-trigger { opacity: 0; pointer-events: none; }
+
+.catch-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #04101fb8;
+  opacity: 0;
+  transition: opacity 0.22s ease-out;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.catch-screen.is-in { opacity: 1; }
+.catch-screen-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+/* The card's 72px stage, scaled up, so the throw's keyframes still fit. */
+.catch-screen-stage {
+  width: 200px;
+  height: 200px;
+  display: grid;
+  place-items: center;
+}
+.catch-screen-stage .catch-stage { transform: scale(2.6); }
+.catch-screen-info {
+  min-height: 110px;
+  margin-top: 18px;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.25s ease-out, transform 0.25s ease-out;
+}
+.catch-screen.is-revealed .catch-screen-info { opacity: 1; transform: none; }
+.catch-screen-name {
+  margin: 0;
+  color: var(--color-foam);
+  font-size: clamp(34px, 9vw, 48px);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-shadow: 3px 3px 0 var(--color-abyss);
+}
+.catch-screen-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 26px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: var(--text-shadow-pixel);
+}
+.catch-screen-tier img { width: 32px; height: 32px; object-fit: contain; }
+.catch-screen-points { color: var(--color-foam); }
+.catch-screen-desc, .catch-screen-miss {
+  margin: 6px 0 0;
+  color: var(--color-drift);
+  font-size: 18px;
+  text-shadow: var(--text-shadow-pixel);
+}
+.catch-screen-miss { color: var(--color-lumen-pink); max-width: 420px; }
+/* Autocorrect fixed the guess (js/quiz.js: findPokemon). */
+.catch-screen-corrected, .catch-corrected {
+  margin: 8px 0 0;
+  color: var(--color-drift);
+  font-size: 15px;
+  opacity: 0.85;
+  text-shadow: var(--text-shadow-pixel);
+}
+.catch-corrected { margin-top: 4px; font-size: 13px; }
+.is-miss-screen .catch-screen-hint { display: none; }
+.catch-screen-hint {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: #ffffff59;
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catch-screen, .catch-screen-info { transition: none; }
+}

@@ -548,9 +548,8 @@
       .sort(function (a, b) { return b.count - a.count || a.id - b.id; });
     var total = rows.reduce(function (s, r) { return s + r.count; }, 0);
     var top = rows.length ? rows[0].count : 1;
-    var unpicked = p.poolIds.filter(function (id) { return !counts[id]; }).length;
     var summary = total + " answer" + (total === 1 ? "" : "s") + " · " + rows.length + " of " + p.poolSize +
-      " valid answers picked" + (unpicked ? " · " + unpicked + " never picked" : "");
+      " valid answers picked";
     var list = rows.map(function (r, n) {
       var mon = quiz.byId.get(r.id);
       var pct = total ? (100 * r.count / total) : 0;

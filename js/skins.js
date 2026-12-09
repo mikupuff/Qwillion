@@ -1,4 +1,4 @@
-// Fish skins: which fish Pokémon you dive as. It shows beside the QWILLION
+// Partner skins: which Pokémon walks the route with you. It shows beside the QWILLION
 // heading and as the tab icon, and is picked in Settings.
 // Skins will unlock with a daily streak (each skin's `streak` is the days
 // needed); until that's built, LOCKS_ON is false and every skin is open.
@@ -15,15 +15,15 @@
     { id: 370, name: "Luvdisc", streak: 2 },
     { id: 118, name: "Goldeen", streak: 3 },
     { id: 349, name: "Feebas", streak: 4 },
-    { id: 170, name: "Chinchou", streak: 5 },
+    { id: 456, name: "Finneon", streak: 5 },
     { id: 318, name: "Carvanha", streak: 7 },
     { id: 746, name: "Wishiwashi", streak: 10 },
     { id: 119, name: "Seaking", streak: 12 },
-    { id: 171, name: "Lanturn", streak: 14 },
+    { id: 458, name: "Mantyke", streak: 14 },
     { id: 369, name: "Relicanth", streak: 18 },
-    { id: 319, name: "Sharpedo", streak: 21 },
-    { id: 130, name: "Gyarados", streak: 30 },
-    { id: 904, name: "Overqwil", streak: 50 }
+    { id: 320, name: "Wailmer", streak: 21 },
+    { id: 367, name: "Huntail", streak: 30 },
+    { id: 603, name: "Eelektrik", streak: 50 }
   ];
 
   function spriteUrl(skin) {

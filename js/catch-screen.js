@@ -1,6 +1,6 @@
-// Full-screen catch: after a guess the page dims away and the ball throw
-// (js/catch-anim.js) plays big in the middle of the screen, then the result
-// shows under it. It closes by itself, or sooner on a tap or key press.
+// Full-screen catch: after a guess the page fades away to a view from down
+// in the route's grass, and the ball throw (js/catch-anim.js) plays big in
+// the middle of the screen, then the result shows under it. It closes by itself, or sooner on a tap or key press.
 (function () {
   "use strict";
 
@@ -25,6 +25,12 @@
 
     var root = document.createElement("div");
     root.className = "catch-screen" + (opts.caught ? " is-caught-screen" : " is-miss-screen");
+    // Down in the route's tall grass (js/route-bg.js), when the map is ready.
+    var backdrop = window.QwillionRoute && window.QwillionRoute.backdrop();
+    if (backdrop) {
+      root.classList.add("has-backdrop");
+      root.style.backgroundImage = "linear-gradient(#04101f26, #04101f99), url(" + backdrop + ")";
+    }
     root.setAttribute("role", "status");
     root.innerHTML =
       '<div class="catch-screen-body">' +

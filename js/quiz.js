@@ -248,11 +248,11 @@
   // actually satisfy that question's condition (not against the whole
   // roster). Within that pool, sorted from most to least popular, each tier
   // is a cumulative slice measured from the obscure end: Master Ball is the
-  // most-obscure 5% of the pool (rounded up, at least one guaranteed), Ultra
-  // Ball the next slice up to 12%, Great Ball up to 25%, Premier Ball up to
-  // 50%, and Poké Ball the remaining (most popular) half.
+  // single most-obscure answer (exactly one per question), Ultra Ball the
+  // next slice up to 10% of the pool, Great Ball up to 25%, Premier Ball up
+  // to 65%, and Poké Ball the remaining (most popular) 35%.
   // Points per ball, in the spirit of Krillion's rarity scoring
-  // (10 / 30 / 60 / 85 / 100). Each point is also 10 m of "depth".
+  // (10 / 30 / 60 / 85 / 100). Each point is also 10 "steps" along the route.
   var TIER_DEFS = [
     { key: "poke", points: 10, label: "Poké Ball", sprite: "assets/balls/poke-ball.png", description: "common answer.", color: "#ff4444" },
     { key: "premier", points: 30, label: "Premier Ball", sprite: "assets/balls/premier-ball.png", description: "solid pick.", color: "#ffb3c6" },
@@ -260,8 +260,8 @@
     { key: "ultra", points: 85, label: "Ultra Ball", sprite: "assets/balls/ultra-ball.png", description: "rare pull.", color: "#ffcc33" },
     { key: "master", points: 100, label: "Master Ball", sprite: "assets/balls/master-ball.png", description: "one in a Qwillion.", color: "#c77dff" }
   ];
-  var MASTER_BALL_FRACTION = 0.05;
-  var CUMULATIVE_CEILING = { ultra: 0.12, great: 0.25, premier: 0.50 };
+  var MASTER_BALL_COUNT = 1;
+  var CUMULATIVE_CEILING = { ultra: 0.10, great: 0.25, premier: 0.65 };
 
   function randInt(n) {
     return Math.floor(Math.random() * n);
@@ -356,7 +356,7 @@
   function assignPoolTiers(pool) {
     var sorted = pool.slice().sort(function (a, b) { return b.popularityScore - a.popularityScore; });
     var n = sorted.length;
-    var masterCount = Math.max(1, Math.ceil(MASTER_BALL_FRACTION * n));
+    var masterCount = MASTER_BALL_COUNT;
 
     var byId = new Map();
     sorted.forEach(function (entry, index) {
@@ -1556,19 +1556,19 @@
   // against simulated runs: a typical player leaning on popular answers lands
   // around 100 points (2 badges); picking valid answers at random lands
   // around 185 (4); all eight needs mostly Ultra/Master Ball answers.
-  // Badge art: the Kanto badges from the Pokemon HeartGold/SoulSilver badge
+  // Badge art: the Johto badges from the Pokemon HeartGold/SoulSilver badge
   // case, ripped by Kyo Wolf (The Spriters Resource, asset 29323). `sprite`
   // is the badge's face; `back` is its plain back, shown dimmed in an empty
   // slot.
   QwillionQuiz.BADGES = [
-    { name: "Boulder Badge", sprite: "assets/badges/boulder.png", back: "assets/badges/boulder-back.png", minScore: 35 },
-    { name: "Cascade Badge", sprite: "assets/badges/cascade.png", back: "assets/badges/cascade-back.png", minScore: 70 },
-    { name: "Thunder Badge", sprite: "assets/badges/thunder.png", back: "assets/badges/thunder-back.png", minScore: 115 },
-    { name: "Rainbow Badge", sprite: "assets/badges/rainbow.png", back: "assets/badges/rainbow-back.png", minScore: 170 },
-    { name: "Soul Badge", sprite: "assets/badges/soul.png", back: "assets/badges/soul-back.png", minScore: 230 },
-    { name: "Marsh Badge", sprite: "assets/badges/marsh.png", back: "assets/badges/marsh-back.png", minScore: 295 },
-    { name: "Volcano Badge", sprite: "assets/badges/volcano.png", back: "assets/badges/volcano-back.png", minScore: 370 },
-    { name: "Earth Badge", sprite: "assets/badges/earth.png", back: "assets/badges/earth-back.png", minScore: 450 }
+    { name: "Zephyr Badge", sprite: "assets/badges/zephyr.png", back: "assets/badges/zephyr-back.png", minScore: 35 },
+    { name: "Hive Badge", sprite: "assets/badges/hive.png", back: "assets/badges/hive-back.png", minScore: 70 },
+    { name: "Plain Badge", sprite: "assets/badges/plain.png", back: "assets/badges/plain-back.png", minScore: 115 },
+    { name: "Fog Badge", sprite: "assets/badges/fog.png", back: "assets/badges/fog-back.png", minScore: 170 },
+    { name: "Storm Badge", sprite: "assets/badges/storm.png", back: "assets/badges/storm-back.png", minScore: 230 },
+    { name: "Mineral Badge", sprite: "assets/badges/mineral.png", back: "assets/badges/mineral-back.png", minScore: 295 },
+    { name: "Glacier Badge", sprite: "assets/badges/glacier.png", back: "assets/badges/glacier-back.png", minScore: 370 },
+    { name: "Rising Badge", sprite: "assets/badges/rising.png", back: "assets/badges/rising-back.png", minScore: 450 }
   ];
 
   QwillionQuiz.badgesForScore = function (score) {

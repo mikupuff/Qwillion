@@ -1,5 +1,5 @@
 :root {
-  /* Reef palette - matches the pixel background in js/pixel-bg.js. */
+  /* Site palette. */
   --color-abyss: #04101f;
   --color-shallow: #0b2240;
   --color-foam: #eef8ff;
@@ -27,13 +27,13 @@ html, body {
 }
 
 body {
-  /* Transparent so the fixed reef canvas (z-index -1) isn't painted over;
+  /* Transparent so the fixed route canvas (z-index -1) isn't painted over;
      html keeps the dark fallback color. */
   background: transparent;
   letter-spacing: 0.02em;
 }
 
-/* Animated pixel reef behind everything (drawn by js/pixel-bg.js). */
+/* The daily route behind everything (drawn by js/route-bg.js). */
 .pixel-bg {
   position: fixed;
   top: 0;
@@ -1319,6 +1319,28 @@ body.is-catch-screen .settings-trigger { opacity: 0; pointer-events: none; }
   -webkit-tap-highlight-color: transparent;
 }
 .catch-screen.is-in { opacity: 1; }
+/* The route view behind the throw (js/route-bg.js: backdrop). */
+.catch-screen.has-backdrop {
+  background-color: #04101f;
+  background-size: cover;
+  background-position: center bottom;
+  image-rendering: pixelated;
+}
+/* The wild Pokémon's patch of ground, like the battle platforms. */
+.catch-screen.has-backdrop .catch-screen-stage { position: relative; }
+.catch-screen.has-backdrop .catch-screen-stage::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: 260px;
+  height: 64px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #c9e7a4 0 55%, #a6d27e 56% 78%, #6f9f52 79%);
+  box-shadow: 0 6px 0 #00000033;
+}
+.catch-screen.has-backdrop .catch-stage { position: relative; }
 .catch-screen-body {
   display: flex;
   flex-direction: column;

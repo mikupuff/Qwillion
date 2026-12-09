@@ -12,7 +12,7 @@
   var formEl = document.getElementById("runForm");
   var inputEl = document.getElementById("runInput");
   var feedbackEl = document.getElementById("runFeedback");
-  // The Dive button turns into Continue after a catch (setContinue).
+  // The Throw button turns into Continue after a catch (setContinue).
   var submitBtn = document.getElementById("runSubmit");
 
   var ballKeyEl = document.getElementById("ballKey");
@@ -26,7 +26,7 @@
 
   var quiz = null;
   var awaitingContinue = false;
-  var dailyDate = null; // date of the daily being played; null in a random dive
+  var dailyDate = null; // date of the daily being played; null in a random route
   var currentDaily = null;
 
   // ---------- One daily team per day: each catch in a daily is saved on
@@ -63,12 +63,12 @@
     if (!currentDaily) { nextDiveEl.hidden = true; return; }
     nextDiveEl.hidden = false;
     if (!currentDaily.isToday || !currentDaily.timeZone) {
-      nextDiveEl.textContent = "That's your team for this dive. Check back for the next daily dive.";
+      nextDiveEl.textContent = "That's your team for this route. Check back for the next daily route.";
       return;
     }
     function paint() {
       var mins = Math.max(1, Math.ceil(msToMidnight(currentDaily.timeZone) / 60000));
-      nextDiveEl.textContent = "That's your team for today. Next dive in " +
+      nextDiveEl.textContent = "That's your team for today. Next route in " +
         (mins >= 60 ? Math.floor(mins / 60) + "h " : "") + (mins % 60) + "m.";
     }
     paint();
@@ -100,7 +100,7 @@
     return (pct < 1 ? "<1" : Math.round(pct)) + "% of players picked this";
   }
 
-  // Resolves to the line to show, or "" in a random dive or if the API is down.
+  // Resolves to the line to show, or "" in a random route or if the API is down.
   function sendAnswer(caught, questionIndex) {
     if (!dailyDate) return Promise.resolve("");
     return fetch((window.QWILLION_API || "") + "/api/answers", {
@@ -222,11 +222,11 @@
     inputEl.focus();
   }
 
-  // label: "Continue →" / "See my team →" to turn Dive into Continue, or
+  // label: "Continue →" / "See my team →" to turn Throw into Continue, or
   // null to turn it back.
   function setContinue(label) {
     awaitingContinue = !!label;
-    submitBtn.textContent = label || "Dive";
+    submitBtn.textContent = label || "Throw";
     submitBtn.classList.toggle("is-continue", awaitingContinue);
   }
 
@@ -410,13 +410,13 @@
     }).join("");
     document.getElementById("teamBadgeCount").textContent = "0";
     document.getElementById("teamScoreValue").textContent = "0";
-    document.getElementById("teamScoreDepth").textContent = "0 m deep";
+    document.getElementById("teamScoreDepth").textContent = "0 steps";
     document.getElementById("teamScoreNext").textContent = "";
   }
 
   function nextBadgeText(score) {
     var next = window.QwillionQuiz.BADGES.filter(function (b) { return score < b.minScore; })[0];
-    if (!next) return "All eight badges. Champion-level dive!";
+    if (!next) return "All eight badges. Champion-level route!";
     return (next.minScore - score) + " more pts for the " + next.name + ".";
   }
 
@@ -430,7 +430,7 @@
 
     function paintScore(v) {
       valueEl.textContent = v;
-      depthEl.textContent = (v * 10).toLocaleString() + " m deep";
+      depthEl.textContent = (v * 10).toLocaleString() + " steps";
     }
     var badges = window.QwillionQuiz.BADGES;
     function earn(i) {
@@ -488,7 +488,7 @@
     later(function () { showScore(score); }, team.length * REVEAL_STAGGER_MS + 200);
   }
 
-  // Only shown in a random dive (no daily available).
+  // Only shown in a random route (no daily available).
   playAgainBtn.addEventListener("click", function () {
     clearRevealTimers();
     teamReveal.hidden = true;
@@ -496,7 +496,7 @@
     startNewRun(null);
   });
 
-  // daily: the daily game to play, or null for a random dive. A daily picks
+  // daily: the daily game to play, or null for a random route. A daily picks
   // up from what's saved on this device: the questions you already answered,
   // or your finished team.
   function startNewRun(daily) {
@@ -518,7 +518,7 @@
         }
         q = adv;
       } catch (err) {
-        console.warn("Qwillion: couldn't restore your saved dive.", err);
+        console.warn("Qwillion: couldn't restore your saved route.", err);
         resetTeamRail();
         q = quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs);
       }
@@ -529,22 +529,22 @@
   function setModeLine(daily, finished) {
     var el = document.getElementById("diveSub");
     if (!el) return;
-    if (daily && finished) el.textContent = (daily.isToday ? "You've done today's dive (" : "You've done the latest dive (") + daily.date + "). Here's your team.";
-    else if (!daily) el.textContent = "Random dive. Catch six Pokémon to build a team. No repeats.";
-    else if (daily.isToday) el.textContent = "Today's daily dive (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
-    else el.textContent = "Latest daily dive (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
+    if (daily && finished) el.textContent = (daily.isToday ? "You've done today's route (" : "You've done the latest route (") + daily.date + "). Here's your team.";
+    else if (!daily) el.textContent = "Random route. Catch six Pokémon to build a team. No repeats.";
+    else if (daily.isToday) el.textContent = "Today's daily route (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
+    else el.textContent = "Latest daily route (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
   }
 
   // The game the site opens with, from the API: today's published daily, else
   // the most recent one before today. "Today" is decided by the server (each
   // daily unlocks at midnight in its release timezone), not this device's
-  // clock. Resolves to null (a random dive) if none is published, the API is
+  // clock. Resolves to null (a random route) if none is published, the API is
   // unreachable, or the game doesn't validate against the Pokemon data.
   function fetchOpeningDaily() {
     return fetch((window.QWILLION_API || "") + "/api/daily/current", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (game) {
-        if (game && game.allTime) quiz.setAllTimePicks(game.allTime); // counts for random dives too
+        if (game && game.allTime) quiz.setAllTimePicks(game.allTime); // counts for random routes too
         if (!game || !Array.isArray(game.questions) || game.questions.length !== RUN_LENGTH) return null;
         game.questions.forEach(function (spec) { quiz.buildQuestion(spec); }); // throws if invalid
         return { date: game.date, questions: game.questions, picks: game.picks, runs: game.runs, isToday: !!game.isToday, timeZone: game.releaseTimeZone };

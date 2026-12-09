@@ -9,3 +9,7 @@ data/daily
 __pycache__
 QwillionNotes.txt
 Qwillion Notes.txt
+# Unfinished journey map, kept locally only (not in git)
+js/journey-map.js
+css/journey-map.css
+assets/route/johto-map.png

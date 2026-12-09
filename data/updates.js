@@ -17,6 +17,21 @@
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
   {
+    version: "0.6.0",
+    date: "2026-12-09",
+    title: "The daily route",
+    notes: [
+      { tag: "new", text: "Qwillion leaves the water! Each day you head out of New Bark Town along Route 29 to catch your team." },
+      { tag: "new", text: "Catches now happen out on the route: your Poké Ball flies at the Pokémon right there in the grass." },
+      { tag: "new", text: "Twelve new kinds of question, from abilities and moves to colors, sizes and first letters." },
+      { tag: "new", text: "New partners to walk with: Wailmer, Finneon, Mantyke, Huntail and Eelektrik." },
+      { tag: "tweak", text: "Your score is counted in steps along the route instead of metres deep, and Dive is now Throw." },
+      { tag: "tweak", text: "Skins are now partners. Gyarados, Sharpedo, Chinchou, Lanturn and Overqwil have stepped aside." },
+      { tag: "tweak", text: "The badge case now holds Johto's eight badges, from the Zephyr Badge to the Rising Badge." },
+      { tag: "tweak", text: "Rarer answers are rarer: each question has exactly one Master Ball answer, a few more Ultra Balls and fewer Poké Balls." }
+    ]
+  },
+  {
     version: "0.5.0",
     date: "2026-12-08",
     title: "Catch it like you mean it",

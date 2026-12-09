@@ -16,7 +16,7 @@
   wireDialog("menuTrigger", "menuDialog", "menuClose");
   wireDialog("settingsTrigger", "settingsDialog", "settingsClose");
 
-  // "Daily dive" is the only view so far: picking it just closes the menu.
+  // "Daily route" is the only view so far: picking it just closes the menu.
   (function () {
     var navMainView = document.getElementById("navMainView");
     var menuDialog = document.getElementById("menuDialog");

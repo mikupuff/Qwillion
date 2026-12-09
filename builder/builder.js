@@ -38,14 +38,21 @@
     });
   }
 
-  function selectTab(builder) {
-    tabBuilder.setAttribute("aria-selected", String(builder));
-    tabPractice.setAttribute("aria-selected", String(!builder));
-    builderPanel.hidden = !builder;
-    practicePanel.hidden = builder;
+  var tabAnswers = $("devTabAnswers");
+  var answersPanel = $("devAnswersPanel");
+  var answersDateEl = $("answersDate");
+  var answersStatusEl = $("answersStatus");
+  var answersListEl = $("answersList");
+
+  var TABS = [[tabBuilder, builderPanel], [tabAnswers, answersPanel], [tabPractice, practicePanel]];
+  function selectTab(tab) {
+    TABS.forEach(function (t) {
+      t[0].setAttribute("aria-selected", String(t[0] === tab));
+      t[1].hidden = t[0] !== tab;
+    });
+    if (tab === tabAnswers) openAnswers();
   }
-  tabBuilder.addEventListener("click", function () { selectTab(true); });
-  tabPractice.addEventListener("click", function () { selectTab(false); });
+  TABS.forEach(function (t) { t[0].addEventListener("click", function () { selectTab(t[0]); }); });
 
   // ---------- Builder ----------
 
@@ -89,6 +96,8 @@
       return;
     }
     options = quiz.questionOptions();
+    addSearchList("devAbilityList", options.abilities);
+    addSearchList("devMoveList", options.moves);
     for (var i = 0; i < GAME_LENGTH; i++) specs.push(quiz.randomSpec());
     renderAllSlots();
     api("GET", "/api/builder/status").then(function (st) {
@@ -109,10 +118,52 @@
     });
   }
 
+  // Searchable pickers (abilities, moves): a text box with suggestions from
+  // a datalist that's built once for the whole page.
+  function addSearchList(id, items) {
+    var list = document.createElement("datalist");
+    list.id = id;
+    list.innerHTML = items.map(function (it) {
+      return '<option value="' + esc(it.label) + '" label="' + it.count + ' Pokémon"></option>';
+    }).join("");
+    document.body.appendChild(list);
+  }
+
+  function searchHtml(role, listId, items, selected, placeholder) {
+    var current = items.filter(function (it) { return String(it.key) === String(selected); })[0];
+    return '<input type="search" class="quiz-input dev-input dev-search" data-role="' + role + '" list="' + listId +
+      '" value="' + esc(current ? current.label : "") + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(placeholder) +
+      '" autocomplete="off" />' +
+      (current ? '<span class="dev-note">' + current.count + " Pokémon</span>" : "");
+  }
+
+  // The item a typed name means (case and spaces don't matter), or null.
+  function findByLabel(items, text) {
+    var want = String(text).toLowerCase().replace(/[^a-z0-9]/g, "");
+    return items.filter(function (it) { return it.label.toLowerCase().replace(/[^a-z0-9]/g, "") === want; })[0] || null;
+  }
+
   function selectHtml(role, items, selected) {
     return '<select class="dev-select" data-role="' + role + '">' + items.map(function (it) {
       return '<option value="' + esc(it.key) + '"' + (String(it.key) === String(selected) ? " selected" : "") + ">" + esc(it.label) + "</option>";
     }).join("") + "</select>";
+  }
+
+  function numberHtml(value, min, max, step, label) {
+    return '<input type="number" class="quiz-input dev-input dev-number" data-role="value" value="' + value +
+      '" min="' + min + '" max="' + max + '" step="' + step + '" aria-label="' + esc(label) + '" />';
+  }
+
+  function suggestHtml(values, min, max) {
+    return '<p class="dev-suggest">Suggested: ' + values.map(function (v) {
+      return '<button type="button" class="dev-chip" data-role="suggest" data-value="' + v + '">' + v + "</button>";
+    }).join("") + (min !== undefined ? ' <span class="dev-note">(range ' + min + "–" + max + ")</span>" : "") + "</p>";
+  }
+
+  // A typed threshold: whole numbers, except sizes (one decimal place).
+  function parseValue(spec, v) {
+    var n = Number(v);
+    return spec.kind === "size" ? Math.round(n * 10) / 10 : Math.round(n);
   }
 
   function paramsHtml(spec) {
@@ -126,6 +177,38 @@
           return '<button type="button" class="dev-chip" data-role="suggest" data-value="' + v + '">' + v + "</button>";
         }).join("") + ' <span class="dev-note">(range ' + stat.min + "–" + stat.max + ")</span></p>";
     }
+    var directions = [{ key: "higher", label: "higher than" }, { key: "lower", label: "lower than" }];
+    if (spec.kind === "bst") {
+      return selectHtml("direction", directions, spec.direction) +
+        numberHtml(spec.value, options.bst.min, options.bst.max, 1, "Base stat total") + suggestHtml(options.bst.suggested, options.bst.min, options.bst.max);
+    }
+    if (spec.kind === "top-stat") return selectHtml("stat", options.stats, spec.stat);
+    if (spec.kind === "type-region") return selectHtml("type", options.types, spec.type) + selectHtml("region", options.regions, spec.region);
+    if (spec.kind === "type-stat") {
+      var st = options.stats.filter(function (s) { return s.key === spec.stat; })[0];
+      return selectHtml("type", options.types, spec.type) + selectHtml("stat", options.stats, spec.stat) +
+        selectHtml("direction", directions, spec.direction) +
+        numberHtml(spec.value, st.min, st.max, 1, "Threshold") + suggestHtml(st.suggested, st.min, st.max);
+    }
+    if (spec.kind === "size") {
+      var m = options.sizes.filter(function (x) { return x.key === spec.measure; })[0];
+      return selectHtml("measure", options.sizes, spec.measure) +
+        selectHtml("direction", [{ key: "higher", label: m.more + " than" }, { key: "lower", label: m.less + " than" }], spec.direction) +
+        numberHtml(spec.value, 0.1, 1000, 0.1, m.label) + " " + m.unit + suggestHtml(m.suggested);
+    }
+    if (spec.kind === "ability") return searchHtml("ability", "devAbilityList", options.abilities, spec.ability, "Search abilities…");
+    if (spec.kind === "move") return searchHtml("move", "devMoveList", options.moves, spec.move, "Search moves…");
+    if (spec.kind === "stat-compare") {
+      return selectHtml("stat", options.stats, spec.stat) + " higher than " + selectHtml("other", options.stats, spec.other);
+    }
+    if (spec.kind === "letter") {
+      return selectHtml("letter", options.letters.map(function (l) { return { key: l.key, label: l.label + " (" + l.count + ")" }; }), spec.letter);
+    }
+    if (spec.kind === "color") {
+      return selectHtml("color", options.colors.map(function (c) { return { key: c.key, label: c.label + " (" + c.count + ")" }; }), spec.color);
+    }
+    if (spec.kind === "category") return selectHtml("category", options.categories, spec.category);
+    if (spec.kind === "trainer") return selectHtml("who", options.trainers, spec.who);
     if (spec.kind === "region") return selectHtml("region", options.regions, spec.region);
     if (spec.kind === "type-has") return selectHtml("type", options.types, spec.type);
     if (spec.kind === "stage") return selectHtml("stage", options.stages, spec.stage);
@@ -200,11 +283,28 @@
     if (role === "kind") specs[i] = quiz.randomSpec(v);
     else if (role === "stat") {
       spec.stat = v;
-      var s = options.stats.filter(function (x) { return x.key === v; })[0];
-      spec.value = s.suggested[Math.floor(s.suggested.length / 2)];
+      if (spec.kind === "stat" || spec.kind === "type-stat") {
+        var s = options.stats.filter(function (x) { return x.key === v; })[0];
+        spec.value = s.suggested[Math.floor(s.suggested.length / 2)];
+      }
     }
+    else if (role === "measure") {
+      spec.measure = v;
+      var ms = options.sizes.filter(function (x) { return x.key === v; })[0];
+      spec.value = ms.suggested[Math.floor(ms.suggested.length / 2)];
+    }
+    else if (role === "ability" || role === "move") {
+      // An unknown name puts the last good choice back.
+      var found = findByLabel(role === "ability" ? options.abilities : options.moves, v);
+      if (found) spec[role] = found.key;
+    }
+    else if (role === "other") spec.other = v;
+    else if (role === "letter") spec.letter = v;
+    else if (role === "color") spec.color = v;
+    else if (role === "category") spec.category = v;
+    else if (role === "who") spec.who = v;
     else if (role === "direction") spec.direction = v;
-    else if (role === "value") spec.value = Math.round(Number(v));
+    else if (role === "value") spec.value = parseValue(spec, v);
     else if (role === "region") spec.region = v;
     else if (role === "type") spec.type = v;
     else if (role === "stage") spec.stage = Number(v);
@@ -226,7 +326,7 @@
     var i = slotIndexOf(e.target);
     var n = Number(e.target.value);
     if (e.target.value === "" || !isFinite(n)) return;
-    specs[i].value = Math.round(n);
+    specs[i].value = parseValue(specs[i], n);
     slotsEl.children[i].querySelector(".dev-preview").innerHTML = previewHtml(specs[i]);
     renderWarnings();
   });
@@ -398,6 +498,73 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
+
+  // ---------- Answers ----------
+
+  // Every published day up to today, newest first. Refreshed each time the
+  // tab opens so a new day shows up without reloading.
+  function openAnswers() {
+    if (!quiz || !serverToday) { answersStatusEl.textContent = "Not connected to the API."; return; }
+    var keep = answersDateEl.value;
+    refreshScheduled().then(function () {
+      var days = publishedDates.filter(function (d) { return d <= serverToday; }).reverse();
+      answersDateEl.innerHTML = days.map(function (d) {
+        return '<option value="' + d + '">' + d + (d === serverToday ? " (today)" : "") + "</option>";
+      }).join("");
+      if (!days.length) {
+        answersStatusEl.textContent = "No day has been played yet.";
+        answersListEl.innerHTML = "";
+        return;
+      }
+      answersDateEl.value = days.indexOf(keep) !== -1 ? keep : days[0];
+      loadAnswers();
+    }).catch(function (err) { answersStatusEl.textContent = err.message; });
+  }
+
+  function loadAnswers() {
+    var date = answersDateEl.value;
+    answersStatusEl.textContent = "Loading answers for " + date + "…";
+    answersListEl.innerHTML = "";
+    api("GET", "/api/daily/" + date + "/answers").then(function (day) {
+      if (answersDateEl.value !== date) return;
+      answersStatusEl.textContent = day.runs + " player" + (day.runs === 1 ? "" : "s") + " finished all six" +
+        (date === day.today ? " so far today." : ".");
+      answersListEl.innerHTML = day.questions.map(function (spec, i) {
+        return '<li class="quiz-card dev-slot">' + answersHtml(i, spec, day.picks[i] || {}) + "</li>";
+      }).join("");
+    }).catch(function (err) {
+      answersStatusEl.textContent = "Couldn't load answers for " + date + " (" + err.message + ").";
+    });
+  }
+  answersDateEl.addEventListener("change", loadAnswers);
+
+  function answersHtml(i, spec, counts) {
+    var head = '<div class="dev-slot-head"><span class="quiz-kicker">Question ' + (i + 1) + "</span></div>";
+    var p;
+    try { p = quiz.previewQuestion(spec); } catch (err) {
+      return head + '<p class="dev-error">' + esc(err.message) + "</p>";
+    }
+    var rows = Object.keys(counts).map(function (id) { return { id: Number(id), count: counts[id] }; })
+      .sort(function (a, b) { return b.count - a.count || a.id - b.id; });
+    var total = rows.reduce(function (s, r) { return s + r.count; }, 0);
+    var top = rows.length ? rows[0].count : 1;
+    var unpicked = p.poolIds.filter(function (id) { return !counts[id]; }).length;
+    var summary = total + " answer" + (total === 1 ? "" : "s") + " · " + rows.length + " of " + p.poolSize +
+      " valid answers picked" + (unpicked ? " · " + unpicked + " never picked" : "");
+    var list = rows.map(function (r, n) {
+      var mon = quiz.byId.get(r.id);
+      var pct = total ? (100 * r.count / total) : 0;
+      return '<li><span class="dev-ans-rank">' + (n + 1) + "</span>" +
+        '<img src="https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/' + r.id + '.png" alt="" loading="lazy" />' +
+        '<span class="dev-ans-name">' + esc(mon ? mon.name : "#" + r.id) + "</span>" +
+        '<span class="dev-ans-bar"><span style="width:' + (100 * r.count / top).toFixed(1) + '%"></span></span>' +
+        '<span class="dev-ans-count">' + r.count + " · " + pct.toFixed(pct < 10 ? 1 : 0) + "%</span></li>";
+    }).join("");
+    return head +
+      '<p class="dev-preview-text">' + esc(p.text) + "</p>" +
+      '<p class="dev-pool">' + summary + "</p>" +
+      (rows.length ? '<ol class="dev-answers">' + list + "</ol>" : '<p class="dev-note">Nobody has answered this one yet.</p>');
+  }
 
   initBuilder();
 })();

@@ -14,6 +14,7 @@
 //   GET    /api/daily/YYYY-MM-DD                            -> {"date", "questions", "publishedAt"} | 404
 //   POST   /api/daily              {"date", "questions"}    (dev token)
 //   DELETE /api/daily/YYYY-MM-DD                            (dev token)
+//   GET    /api/daily/YYYY-MM-DD/answers                    (dev token) -> {"date", "questions", "picks", "runs", "today"}
 //
 // Without a dev token, nothing dated after "today" is visible. "Today" is the
 // date in RELEASE_TZ (wrangler.toml), so each daily goes live for everyone at
@@ -37,7 +38,9 @@ import { isValidAnswer, allTimeRates } from "./game.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GAME_LENGTH = 6;
-const KNOWN_KINDS = new Set(["stat", "region", "type-has", "type-exact", "stage", "no-evolve", "has-mega"]);
+const KNOWN_KINDS = new Set(["stat", "region", "type-has", "type-exact", "stage", "no-evolve", "has-mega",
+  "bst", "top-stat", "type-region", "type-stat", "size", "ability", "category", "trainer",
+  "stat-compare", "letter", "color", "move"]);
 const MAX_BODY = 64 * 1024;
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -146,6 +149,18 @@ async function route(request, env, url) {
         "ON CONFLICT(date) DO UPDATE SET questions = excluded.questions, published_at = excluded.published_at"
     ).bind(body.date, JSON.stringify(body.questions), publishedAt).run();
     return json(200, { ok: true, date: body.date, publishedAt });
+  }
+
+  // A day's answer distribution, for the builder: per question
+  // {pokemonId: times picked}, plus how many players finished all six.
+  const ma = path.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})\/answers$/);
+  if (ma && method === "GET") {
+    if (!(await isDev(request, env))) return json(401, { error: "Not logged in to dev mode." });
+    const row = isRealDate(ma[1]) && await env.DB.prepare("SELECT date, questions FROM dailies WHERE date = ?").bind(ma[1]).first();
+    if (!row) return json(404, { error: "No daily for that date." });
+    const questions = JSON.parse(row.questions);
+    const { picks, runs } = await dayPicks(env, row.date, questions);
+    return json(200, { date: row.date, questions, picks, runs, today: releaseToday(env) });
   }
 
   const m = path.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);

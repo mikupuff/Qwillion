@@ -6,6 +6,9 @@ import "../../data/pokemon-stats.js";
 import "../../data/popularity-survey-2019.js";
 import "../../data/popularity-bulbapedia-2026.js";
 import "../../data/popularity-googletrends.js";
+import "../../data/pokemon-extra.js";
+import "../../data/pokemon-lists.js";
+import "../../data/pokemon-moves.js";
 import "../../js/quiz.js";
 
 let quiz = null;
@@ -19,6 +22,9 @@ function poolFor(key) {
       survey: globalThis.QWILLION_SURVEY_2019,
       bulbapedia: globalThis.QWILLION_BULBAPEDIA_2026,
       googletrends: globalThis.QWILLION_GOOGLETRENDS,
+      extra: globalThis.QWILLION_POKEMON_EXTRA,
+      lists: globalThis.QWILLION_POKEMON_LISTS,
+      moves: globalThis.QWILLION_POKEMON_MOVES,
     });
     let ids = [];
     try { ids = quiz.buildQuestion(JSON.parse(key)).poolIds; } catch { /* a broken spec accepts nothing */ }

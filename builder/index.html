@@ -23,8 +23,21 @@
 
     <div class="dev-tabs" role="tablist">
       <button type="button" role="tab" class="dev-tab" id="devTabBuilder" aria-selected="true">Daily builder</button>
+      <button type="button" role="tab" class="dev-tab" id="devTabAnswers" aria-selected="false">Answers</button>
       <button type="button" role="tab" class="dev-tab" id="devTabPractice" aria-selected="false">Practice</button>
     </div>
+
+    <section id="devAnswersPanel" hidden>
+      <p class="dive-sub">What players answered on a published day, question by question.</p>
+      <div class="quiz-card dev-builder-head">
+        <label class="dev-field">
+          <span class="dev-label">Day</span>
+          <select id="answersDate" class="dev-select"></select>
+        </label>
+        <p class="dev-note" id="answersStatus" role="status" aria-live="polite"></p>
+      </div>
+      <ol class="dev-slots" id="answersList"></ol>
+    </section>
 
     <section id="devBuilderPanel">
       <p class="dive-sub">Pick six questions and publish them for a date. A daily stays hidden until midnight on its date, then every player gets it.</p>
@@ -78,6 +91,9 @@
 <script src="data/popularity-survey-2019.js"></script>
 <script src="data/popularity-bulbapedia-2026.js"></script>
 <script src="data/popularity-googletrends.js"></script>
+<script src="data/pokemon-extra.js?v=2"></script>
+<script src="data/pokemon-lists.js?v=3"></script>
+<script src="data/pokemon-moves.js?v=1"></script>
 <script src="js/quiz.js"></script>
 <script src="js/catch-anim.js"></script>
 <script src="practice.js"></script>

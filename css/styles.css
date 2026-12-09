@@ -1232,6 +1232,7 @@ body[data-contrast="high"] {
 .dev-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .dev-input { flex: none; min-height: 40px; color-scheme: dark; }
 .dev-number { width: 90px; }
+.dev-search { width: 260px; max-width: 100%; }
 .dev-scheduled { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 .dev-select {
@@ -1274,6 +1275,15 @@ body[data-contrast="high"] {
 .dev-tiers img { width: 20px; height: 20px; }
 .dev-tier-count { text-align: right; }
 .dev-tier-names { color: var(--color-drift); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dev-answers { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 520px; overflow-y: auto; }
+.dev-answers li { display: grid; grid-template-columns: 28px 36px minmax(90px, 1fr) 2fr 92px; gap: 8px; align-items: center; font-size: 16px; }
+.dev-answers img { width: 36px; height: 36px; image-rendering: pixelated; }
+.dev-ans-rank { text-align: right; color: var(--color-drift); }
+.dev-ans-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-ans-bar { height: 10px; background: #0d1830; box-shadow: 0 0 0 1px var(--hairline); }
+.dev-ans-bar span { display: block; height: 100%; background: var(--color-lumen-cyan); }
+.dev-ans-count { text-align: right; color: var(--color-drift); font-variant-numeric: tabular-nums; }
 
 .dev-warnings { list-style: none; margin: 0 0 12px; padding: 0; font-size: 16px; }
 .dev-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }

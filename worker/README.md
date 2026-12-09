@@ -22,6 +22,15 @@ To try things without touching the live site: run the Worker locally (below), th
 `node builder/server.mjs --local`, which publishes to http://localhost:8787 with the password
 from `worker/.dev.vars`.
 
+## Pokemon data for questions
+
+`data/pokemon-extra.js` (heights, weights, abilities, Legendary/Mythical, gender, Gigantamax,
+evolution by stone/trade/friendship) is generated from PokeAPI's CSV tables:
+download them from https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv into a folder,
+then `node builder/build-extra-data.mjs <that folder>`. `data/pokemon-lists.js` (starters,
+fossils, pseudo-legendaries, Ash and the games' trainers) is written by hand. The Worker imports
+both, so redeploy it after changing either.
+
 ## Local development
 
 ```bash
@@ -60,6 +69,7 @@ Or start the `qwillion` entry in `.claude/launch.json`. The local database lives
 | POST | `/api/answers` | | `{date, question, pokemonId, player}` records a pick for today's (or yesterday's) daily, gives back that day's `{count, total}`. Must be a valid answer not already used by that player that day. Counted once per player per question; at most 20 players per network per day; rate-limited. |
 | POST | `/api/daily` | dev | `{date, questions}` publishes or overwrites a daily. |
 | DELETE | `/api/daily/:date` | dev | Unpublish. |
+| GET | `/api/daily/:date/answers` | dev | That day's `{questions, picks, runs}`: per question `{pokemonId: times picked}`. Shown in the builder's Answers tab. |
 
 "Today" is the date in `RELEASE_TZ`, decided by the server, so a player's clock can't unlock a daily early.
 Browsers can't send dev tokens (CORS doesn't allow `Authorization`); only the local builder server uses them.

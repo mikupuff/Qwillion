@@ -196,7 +196,8 @@ async function handle(req, res) {
     }
     const allowed =
       (path === "/api/daily" && (req.method === "GET" || req.method === "POST")) ||
-      (/^\/api\/daily\/\d{4}-\d{2}-\d{2}$/.test(path) && (req.method === "GET" || req.method === "DELETE"));
+      (/^\/api\/daily\/\d{4}-\d{2}-\d{2}$/.test(path) && (req.method === "GET" || req.method === "DELETE")) ||
+      (/^\/api\/daily\/\d{4}-\d{2}-\d{2}\/answers$/.test(path) && req.method === "GET");
     if (!allowed) return sendJson(res, 404, { error: "Not found." });
 
     const body = req.method === "POST" ? await readBody(req) : null;

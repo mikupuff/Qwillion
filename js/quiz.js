@@ -117,7 +117,19 @@
     { kind: "type-exact", label: "Is exactly type(s)" },
     { kind: "stage", label: "Evolution stage" },
     { kind: "no-evolve", label: "Does not evolve" },
-    { kind: "has-mega", label: "Has a Mega Evolution" }
+    { kind: "has-mega", label: "Has a Mega Evolution" },
+    { kind: "bst", label: "Base stat total higher/lower than" },
+    { kind: "top-stat", label: "Highest stat is" },
+    { kind: "type-region", label: "Type + region" },
+    { kind: "type-stat", label: "Type + stat" },
+    { kind: "size", label: "Height or weight" },
+    { kind: "ability", label: "Can have ability" },
+    { kind: "category", label: "Category (Legendary, starter, evolves by trade…)" },
+    { kind: "trainer", label: "Used by a trainer (Ash, Gym Leaders…)" },
+    { kind: "stat-compare", label: "One stat higher than another" },
+    { kind: "letter", label: "Name starts with a letter" },
+    { kind: "color", label: "Pokédex colour" },
+    { kind: "move", label: "Can learn move" }
   ];
 
   var QUESTION_KIND_WEIGHTS = [
@@ -127,7 +139,72 @@
     { kind: "type-exact", weight: 0.15 },
     { kind: "stage", weight: 0.20 },
     { kind: "no-evolve", weight: 0.10 },
-    { kind: "has-mega", weight: 0.12 }
+    { kind: "has-mega", weight: 0.12 },
+    { kind: "bst", weight: 0.08 },
+    { kind: "top-stat", weight: 0.06 },
+    { kind: "type-region", weight: 0.08 },
+    { kind: "type-stat", weight: 0.06 },
+    { kind: "size", weight: 0.06 },
+    { kind: "ability", weight: 0.05 },
+    { kind: "category", weight: 0.14 },
+    { kind: "trainer", weight: 0.08 },
+    { kind: "stat-compare", weight: 0.04 },
+    { kind: "letter", weight: 0.06 },
+    { kind: "color", weight: 0.05 },
+    { kind: "move", weight: 0.06 }
+  ];
+
+  // Random move questions only use moves with a pool this size.
+  var MOVE_POOL_MIN = 6;
+  var MOVE_POOL_MAX = 80;
+  // Random letter questions only use letters with this many answers.
+  var LETTER_POOL_MIN = 6;
+
+  // Height and weight questions: units as asked, and thresholds to suggest.
+  var SIZE_MEASURES = {
+    height: { label: "Height", unit: "m", more: "taller", less: "shorter", scale: 10, field: "h", suggested: [0.3, 0.5, 1, 1.5, 2, 3] },
+    weight: { label: "Weight", unit: "kg", more: "heavier", less: "lighter", scale: 10, field: "w", suggested: [5, 10, 25, 50, 100, 200] }
+  };
+
+  // Random ability questions only use abilities with a pool this size.
+  var ABILITY_POOL_MIN = 6;
+  var ABILITY_POOL_MAX = 80;
+  // Combined questions (type + region, type + stat) need at least this many answers.
+  var COMBO_POOL_MIN = 4;
+
+  // Category questions. Facts come from data/pokemon-extra.js ("fact"),
+  // hand-made lists from data/pokemon-lists.js ("list"), regional forms from
+  // the Pokemon data itself ("regional", optionally one region).
+  var CATEGORIES = [
+    { key: "legendary", label: "Legendary", fact: "legendary", text: "Name a Legendary Pokémon (Mythicals don't count).", detail: "Legendary", not: "isn't a Legendary Pokémon" },
+    { key: "mythical", label: "Mythical", fact: "mythical", text: "Name a Mythical Pokémon.", detail: "Mythical", not: "isn't a Mythical Pokémon" },
+    { key: "starter", label: "Starter (any stage)", list: "starter", text: "Name a starter Pokémon or one of its evolutions.", detail: "Starter line", not: "isn't in a starter's evolution line" },
+    { key: "fossil", label: "Fossil (any stage)", list: "fossil", text: "Name a Pokémon revived from a fossil, or one of its evolutions.", detail: "Fossil Pokémon", not: "isn't revived from a fossil" },
+    { key: "pseudo", label: "Pseudo-legendary line", list: "pseudo", text: "Name a pseudo-legendary Pokémon or a member of its evolution line.", detail: "Pseudo-legendary line", not: "isn't in a pseudo-legendary line" },
+    { key: "ultra-beast", label: "Ultra Beast", list: "ultra-beast", text: "Name an Ultra Beast.", detail: "Ultra Beast", not: "isn't an Ultra Beast" },
+    { key: "paradox", label: "Paradox Pokémon", list: "paradox", text: "Name a Paradox Pokémon.", detail: "Paradox Pokémon", not: "isn't a Paradox Pokémon" },
+    { key: "baby", label: "Baby Pokémon", fact: "baby", text: "Name a baby Pokémon.", detail: "Baby Pokémon", not: "isn't a baby Pokémon" },
+    { key: "box-art", label: "On a game's box art", list: "box-art", text: "Name a Pokémon on the box art of a main-series game.", detail: "Box art Pokémon", not: "isn't on a main-series game's box art" },
+    { key: "pikachu-clone", label: "Pikachu clone", list: "pikachu-clone", text: "Name a \"Pikachu clone\" (Pikachu's own line doesn't count).", detail: "Pikachu clone", not: "isn't a Pikachu clone" },
+    { key: "gmax", label: "Can Gigantamax", fact: "gmax", text: "Name a Pokémon that can Gigantamax.", detail: "Can Gigantamax", not: "can't Gigantamax" },
+    { key: "regional-form", label: "Has a regional form", regional: true, text: "Name a Pokémon that has a regional form (the regional forms count too).", detail: "Has a regional form", not: "doesn't have a regional form" },
+    { key: "alolan-form", label: "Has an Alolan form", regional: "alola", text: "Name a Pokémon that has an Alolan form (the Alolan forms count too).", detail: "Has an Alolan form", not: "doesn't have an Alolan form" },
+    { key: "galarian-form", label: "Has a Galarian form", regional: "galar", text: "Name a Pokémon that has a Galarian form (the Galarian forms count too).", detail: "Has a Galarian form", not: "doesn't have a Galarian form" },
+    { key: "hisuian-form", label: "Has a Hisuian form", regional: "hisui", text: "Name a Pokémon that has a Hisuian form (the Hisuian forms count too).", detail: "Has a Hisuian form", not: "doesn't have a Hisuian form" },
+    { key: "evolves-stone", label: "Evolves with a stone", fact: "evolves-stone", text: "Name a Pokémon that evolves with an evolution stone.", detail: "Evolves with a stone", not: "doesn't evolve with an evolution stone" },
+    { key: "evolves-trade", label: "Evolves by trading", fact: "evolves-trade", text: "Name a Pokémon that evolves by trading.", detail: "Evolves by trading", not: "doesn't evolve by trading" },
+    { key: "evolves-friendship", label: "Evolves by friendship", fact: "evolves-friendship", text: "Name a Pokémon that evolves through friendship.", detail: "Evolves by friendship", not: "doesn't evolve through friendship" },
+    { key: "genderless", label: "Genderless", fact: "genderless", text: "Name a genderless Pokémon.", detail: "Genderless", not: "isn't genderless" },
+    { key: "male-only", label: "Always male", fact: "male-only", text: "Name a Pokémon that is always male.", detail: "Always male", not: "isn't always male" },
+    { key: "female-only", label: "Always female", fact: "female-only", text: "Name a Pokémon that is always female.", detail: "Always female", not: "isn't always female" }
+  ];
+
+  // Trainer questions: a whole group of trainers, or one trainer by key.
+  var TRAINER_GROUPS = [
+    { key: "ash", label: "Ash (anime)", text: "Name a Pokémon Ash owned or used in the anime.", not: "was never one of Ash's Pokémon" },
+    { key: "gym-leader", label: "Any Gym Leader", text: "Name a Pokémon a Gym Leader uses in the main games.", not: "isn't on a Gym Leader's team" },
+    { key: "elite-four", label: "Any Elite Four member", text: "Name a Pokémon an Elite Four member uses in the main games.", not: "isn't on an Elite Four member's team" },
+    { key: "champion", label: "Any Champion", text: "Name a Pokémon a Champion uses in the main games.", not: "isn't on a Champion's team" }
   ];
 
   // Three popularity signals, blended by weight. Bulbapedia's 2026 ranking is
@@ -352,6 +429,13 @@
     }, this);
 
     this.statSummary = dataset.stats.statSummary;
+    // Extra facts and hand-made lists (optional: questions that need them
+    // refuse to build without them).
+    var g = typeof window !== "undefined" ? window : {};
+    this.extra = dataset.extra || g.QWILLION_POKEMON_EXTRA || null;
+    this.lists = dataset.lists || g.QWILLION_POKEMON_LISTS || null;
+    this.movesData = dataset.moves || null; // read lazily, see _needMoves
+    this._bstSummary = this._buildBstSummary();
     this.popularity = this._buildPopularity(dataset.survey, dataset.bulbapedia, dataset.googletrends);
     this._buildTypeIndex();
     this._buildStageIndex();
@@ -480,6 +564,18 @@
   //   { kind: "type-exact", types: ["water"] }  or  ["bug", "steel"]
   //   { kind: "stage", stage: 2 }
   //   { kind: "no-evolve" }, { kind: "has-mega" }
+  //   { kind: "bst", direction: "higher", value: 500 }
+  //   { kind: "top-stat", stat: "speed" }
+  //   { kind: "type-region", type: "fire", region: "johto" }
+  //   { kind: "type-stat", type: "fire", stat: "speed", direction: "higher", value: 100 }
+  //   { kind: "size", measure: "height" | "weight", direction: "higher", value: 2 }   (m / kg)
+  //   { kind: "ability", ability: "26" }      (ability id, see data/pokemon-extra.js)
+  //   { kind: "category", category: "legendary" }   (see CATEGORIES)
+  //   { kind: "trainer", who: "elite-four" }   (a TRAINER_GROUPS key or a trainer's key)
+  //   { kind: "stat-compare", stat: "attack", other: "special-attack" }
+  //   { kind: "letter", letter: "Q" }
+  //   { kind: "color", color: "pink" }
+  //   { kind: "move", move: "57" }            (move id, see data/pokemon-moves.js)
   // Random questions pick a spec first and then build from it, so a daily
   // game (a list of six hand-picked specs) runs through exactly the same
   // code as a random run.
@@ -506,6 +602,54 @@
     if (kind === "stage") return { kind: kind, stage: this.stageNumbers[randInt(this.stageNumbers.length)] };
     if (kind === "region") return { kind: kind, region: REGION_DEX_RANGES[randInt(REGION_DEX_RANGES.length)].key };
     if (kind === "has-mega") return { kind: kind };
+    if (kind === "bst") {
+      var b = this._bstSummary;
+      var bstTiers = [b.mean - b.stdev, b.mean - 0.5 * b.stdev, b.mean, b.mean + 0.5 * b.stdev, b.mean + b.stdev];
+      return { kind: kind, direction: Math.random() < 0.5 ? "higher" : "lower", value: Math.round(bstTiers[randInt(bstTiers.length)] / 10) * 10 };
+    }
+    if (kind === "top-stat") return { kind: kind, stat: STAT_KEYS[randInt(STAT_KEYS.length)] };
+    if (kind === "type-region" || kind === "type-stat") {
+      var combo, tries = 0;
+      do {
+        var type = this.allTypes[randInt(this.allTypes.length)];
+        if (kind === "type-region") {
+          combo = { kind: kind, type: type, region: REGION_DEX_RANGES[randInt(REGION_DEX_RANGES.length)].key };
+        } else {
+          var stat = STAT_KEYS[randInt(STAT_KEYS.length)];
+          var statTiers = this._tiersForStat(stat);
+          combo = { kind: kind, type: type, stat: stat, direction: Math.random() < 0.5 ? "higher" : "lower", value: statTiers[randInt(statTiers.length)] };
+        }
+        tries++;
+      } while (this.buildQuestion(combo).poolIds.length < COMBO_POOL_MIN && tries < 30);
+      return combo;
+    }
+    if (kind === "size") {
+      var measure = Math.random() < 0.5 ? "height" : "weight";
+      var sizes = SIZE_MEASURES[measure].suggested;
+      return { kind: kind, measure: measure, direction: Math.random() < 0.5 ? "higher" : "lower", value: sizes[randInt(sizes.length)] };
+    }
+    if (kind === "ability") {
+      var abilities = this.abilityOptions().filter(function (a) { return a.count >= ABILITY_POOL_MIN && a.count <= ABILITY_POOL_MAX; });
+      return { kind: kind, ability: abilities[randInt(abilities.length)].key };
+    }
+    if (kind === "category") return { kind: kind, category: CATEGORIES[randInt(CATEGORIES.length)].key };
+    if (kind === "trainer") return { kind: kind, who: TRAINER_GROUPS[randInt(TRAINER_GROUPS.length)].key };
+    if (kind === "stat-compare") {
+      var a = randInt(STAT_KEYS.length), b = (a + 1 + randInt(STAT_KEYS.length - 1)) % STAT_KEYS.length;
+      return { kind: kind, stat: STAT_KEYS[a], other: STAT_KEYS[b] };
+    }
+    if (kind === "letter") {
+      var letters = this.letterOptions().filter(function (l) { return l.count >= LETTER_POOL_MIN; });
+      return { kind: kind, letter: letters[randInt(letters.length)].key };
+    }
+    if (kind === "color") {
+      var colors = this.colorOptions();
+      return { kind: kind, color: colors[randInt(colors.length)].key };
+    }
+    if (kind === "move") {
+      var moves = this.moveOptions().filter(function (m) { return m.count >= MOVE_POOL_MIN && m.count <= MOVE_POOL_MAX; });
+      return { kind: kind, move: moves[randInt(moves.length)].key };
+    }
     return { kind: "no-evolve" };
   };
 
@@ -561,6 +705,50 @@
         generated = this._regionQuestion(spec); break;
       case "has-mega": generated = this._hasMegaQuestion(); break;
       case "no-evolve": generated = this._noEvolveQuestion(); break;
+      case "bst":
+        if (spec.direction !== "higher" && spec.direction !== "lower") throw new Error("Bad stat direction: " + spec.direction);
+        if (typeof spec.value !== "number" || !isFinite(spec.value)) throw new Error("Bad stat total: " + spec.value);
+        generated = this._bstQuestion(spec); break;
+      case "top-stat":
+        if (!STAT_LABELS[spec.stat]) throw new Error("Unknown stat: " + spec.stat);
+        generated = this._topStatQuestion(spec); break;
+      case "type-region":
+        if (this.allTypes.indexOf(spec.type) === -1) throw new Error("Unknown type: " + spec.type);
+        if (!REGION_DEX_RANGES.some(function (r) { return r.key === spec.region; })) throw new Error("Unknown region: " + spec.region);
+        generated = this._typeRegionQuestion(spec); break;
+      case "type-stat":
+        if (this.allTypes.indexOf(spec.type) === -1) throw new Error("Unknown type: " + spec.type);
+        if (!STAT_LABELS[spec.stat]) throw new Error("Unknown stat: " + spec.stat);
+        if (spec.direction !== "higher" && spec.direction !== "lower") throw new Error("Bad stat direction: " + spec.direction);
+        if (typeof spec.value !== "number" || !isFinite(spec.value)) throw new Error("Bad stat value: " + spec.value);
+        generated = this._typeStatQuestion(spec); break;
+      case "size":
+        if (!SIZE_MEASURES[spec.measure]) throw new Error("Unknown measure: " + spec.measure);
+        if (spec.direction !== "higher" && spec.direction !== "lower") throw new Error("Bad direction: " + spec.direction);
+        if (typeof spec.value !== "number" || !isFinite(spec.value) || spec.value <= 0) throw new Error("Bad size: " + spec.value);
+        generated = this._sizeQuestion(spec); break;
+      case "ability":
+        if (!this._needExtra().abilities[spec.ability]) throw new Error("Unknown ability: " + spec.ability);
+        generated = this._abilityQuestion(spec); break;
+      case "category":
+        if (!categoryDef(spec.category)) throw new Error("Unknown category: " + spec.category);
+        generated = this._categoryQuestion(spec); break;
+      case "trainer":
+        generated = this._trainerQuestion(spec); break;
+      case "stat-compare":
+        if (!STAT_LABELS[spec.stat] || !STAT_LABELS[spec.other] || spec.stat === spec.other) {
+          throw new Error("Bad stats to compare: " + spec.stat + ", " + spec.other);
+        }
+        generated = this._statCompareQuestion(spec); break;
+      case "letter":
+        if (typeof spec.letter !== "string" || !/^[A-Z]$/.test(spec.letter)) throw new Error("Bad letter: " + spec.letter);
+        generated = this._letterQuestion(spec); break;
+      case "color":
+        if (!this.colorOptions().some(function (c) { return c.key === spec.color; })) throw new Error("Unknown colour: " + spec.color);
+        generated = this._colorQuestion(spec); break;
+      case "move":
+        if (!this._needMoves().names[spec.move]) throw new Error("Unknown move: " + spec.move);
+        generated = this._moveQuestion(spec); break;
       default: throw new Error("Unknown question kind: " + spec.kind);
     }
     generated.kind = spec.kind;
@@ -713,6 +901,325 @@
     };
   };
 
+  // ---------- Newer question kinds ----------
+
+  function aOrAn(word) {
+    return /^[aeiou]/i.test(word) ? "an" : "a";
+  }
+
+  function bstOf(p) {
+    return STAT_KEYS.reduce(function (sum, k) { return sum + p.stats[k]; }, 0);
+  }
+
+  function categoryDef(key) {
+    return CATEGORIES.filter(function (c) { return c.key === key; })[0] || null;
+  }
+
+  function trainerGroup(key) {
+    return TRAINER_GROUPS.filter(function (g) { return g.key === key; })[0] || null;
+  }
+
+  QwillionQuiz.prototype._buildBstSummary = function () {
+    var totals = [];
+    this.byId.forEach(function (p) { totals.push(bstOf(p)); });
+    var mean = totals.reduce(function (a, b) { return a + b; }, 0) / totals.length;
+    var variance = totals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / totals.length;
+    return { mean: mean, stdev: Math.sqrt(variance), min: Math.min.apply(null, totals), max: Math.max.apply(null, totals) };
+  };
+
+  QwillionQuiz.prototype._needExtra = function () {
+    if (!this.extra) throw new Error("Extra Pokémon data (data/pokemon-extra.js) isn't loaded");
+    return this.extra;
+  };
+
+  QwillionQuiz.prototype._needLists = function () {
+    if (!this.lists) throw new Error("Pokémon lists (data/pokemon-lists.js) aren't loaded");
+    return this.lists;
+  };
+
+  QwillionQuiz.prototype._extraOf = function (p) {
+    return this._needExtra().pokemon[p.id] || { h: 0, w: 0, a: [], c: [] };
+  };
+
+  // Matches a hand-made list of ids. With anyForm, every form of a listed
+  // species counts; without, a regional form counts only if listed itself,
+  // and another form only if listed or its species has no named forms.
+  // Either way, a species' plain name counts if any non-regional form of it
+  // is listed ("Lycanroc" for Ash, who had a Dusk Lycanroc).
+  QwillionQuiz.prototype._listMatcher = function (ids, anyForm) {
+    var set = new Set(ids);
+    var byId = this.byId;
+    var formBases = new Set();
+    ids.forEach(function (id) {
+      var p = byId.get(id);
+      if (p && p.baseSpeciesId && !p.region) formBases.add(p.baseSpeciesId);
+    });
+    return function (p) {
+      if (set.has(p.id) || formBases.has(p.id)) return true;
+      if (!p.baseSpeciesId || !set.has(p.baseSpeciesId)) return false;
+      if (anyForm) return true;
+      var base = byId.get(p.baseSpeciesId);
+      return !p.region && !(base && base.formWords);
+    };
+  };
+
+  QwillionQuiz.prototype._bstQuestion = function (spec) {
+    var x = spec.value, direction = spec.direction;
+    function matches(p) { var t = bstOf(p); return direction === "higher" ? t > x : t < x; }
+    return {
+      text: "Name a Pokémon with a base stat total " + direction + " than " + x + ".",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return "Base stat total: " + bstOf(p); },
+      wrongMessage: function (p) {
+        return p.name + "'s base stat total is " + bstOf(p) + " — not " + direction + " than " + x + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._topStatQuestion = function (spec) {
+    var stat = spec.stat, label = STAT_LABELS[stat];
+    function highest(p) { return Math.max.apply(null, STAT_KEYS.map(function (k) { return p.stats[k]; })); }
+    function topStats(p) {
+      var max = highest(p);
+      return STAT_KEYS.filter(function (k) { return p.stats[k] === max; }).map(function (k) { return STAT_LABELS[k]; });
+    }
+    function matches(p) { return p.stats[stat] === highest(p); }
+    return {
+      text: "Name a Pokémon whose highest base stat is " + label + " (ties count).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return "Highest stat: " + topStats(p).join("/") + " (" + highest(p) + ")"; },
+      wrongMessage: function (p) {
+        return p.name + "'s highest stat is " + topStats(p).join("/") + " (" + highest(p) + "), not " + label +
+          " (" + p.stats[stat] + "). Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._typeRegionQuestion = function (spec) {
+    var type = spec.type, typeLabel = titleCase(type) + "-type";
+    var region = REGION_DEX_RANGES.filter(function (r) { return r.key === spec.region; })[0];
+    function hasType(p) { return p.types.indexOf(type) !== -1; }
+    function fromRegion(p) { return originsOf(p).indexOf(region.key) !== -1; }
+    function matches(p) { return hasType(p) && fromRegion(p); }
+    return {
+      text: "Name " + aOrAn(typeLabel) + " " + typeLabel + " Pokémon that originated in " + region.name + ".",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return p.types.map(titleCase).join("/") + " type, from " + region.name; },
+      wrongMessage: function (p) {
+        if (!hasType(p)) return p.name + " is " + p.types.map(titleCase).join("/") + " type — it isn't " + typeLabel + ". Try again.";
+        return p.name + " originated in " + originsOf(p).map(regionName).join("/") + " — not " + region.name + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._typeStatQuestion = function (spec) {
+    var type = spec.type, typeLabel = titleCase(type) + "-type";
+    var stat = spec.stat, label = STAT_LABELS[stat], x = spec.value, direction = spec.direction;
+    function hasType(p) { return p.types.indexOf(type) !== -1; }
+    function statOk(p) { return direction === "higher" ? p.stats[stat] > x : p.stats[stat] < x; }
+    function matches(p) { return hasType(p) && statOk(p); }
+    return {
+      text: "Name " + aOrAn(typeLabel) + " " + typeLabel + " Pokémon with " + direction + " than " + x + " " + label + ".",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return p.types.map(titleCase).join("/") + " type, " + label + ": " + p.stats[stat]; },
+      wrongMessage: function (p) {
+        if (!hasType(p)) return p.name + " is " + p.types.map(titleCase).join("/") + " type — it isn't " + typeLabel + ". Try again.";
+        return p.name + "'s " + label + " is " + p.stats[stat] + " — not " + direction + " than " + x + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._sizeQuestion = function (spec) {
+    var m = SIZE_MEASURES[spec.measure], x = spec.value, higher = spec.direction === "higher";
+    var self = this;
+    this._needExtra();
+    function size(p) { return self._extraOf(p)[m.field] / m.scale; }
+    function matches(p) { return higher ? size(p) > x : size(p) < x; }
+    var word = higher ? m.more : m.less;
+    return {
+      text: "Name a Pokémon " + word + " than " + x + " " + m.unit + ".",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return m.label + ": " + size(p) + " " + m.unit; },
+      wrongMessage: function (p) {
+        return p.name + " is " + size(p) + " " + m.unit + " — not " + word + " than " + x + " " + m.unit + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._abilityQuestion = function (spec) {
+    var extra = this._needExtra(), self = this;
+    var id = Number(spec.ability), name = extra.abilities[spec.ability];
+    function abilitiesOf(p) { return self._extraOf(p).a; }
+    function matches(p) { return abilitiesOf(p).indexOf(id) !== -1; }
+    return {
+      text: "Name a Pokémon that can have the ability " + name + " (hidden and past abilities count).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function () { return "Ability: " + name; },
+      wrongMessage: function (p) {
+        var names = abilitiesOf(p).map(function (a) { return extra.abilities[a]; });
+        return p.name + " can't have " + name + (names.length ? " (its abilities: " + names.join(", ") + ")" : "") + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._categoryQuestion = function (spec) {
+    var c = categoryDef(spec.category), self = this, matches;
+    if (c.fact) {
+      this._needExtra();
+      matches = function (p) { return self._extraOf(p).c.indexOf(c.fact) !== -1; };
+    } else if (c.list) {
+      matches = this._listMatcher(this._needLists().categories[c.list], true);
+    } else {
+      // Species with a regional form (in one region, or any), and the forms.
+      var bases = new Set();
+      this.byId.forEach(function (p) {
+        if (p.region && p.baseSpeciesId && (c.regional === true || p.region === c.regional)) bases.add(p.baseSpeciesId);
+      });
+      matches = function (p) {
+        if (bases.has(p.id)) return true;
+        return !!p.region && bases.has(p.baseSpeciesId) && (c.regional === true || p.region === c.regional);
+      };
+    }
+    return {
+      text: c.text,
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function () { return c.detail; },
+      wrongMessage: function (p) { return p.name + " " + c.not + ". Try again."; }
+    };
+  };
+
+  // Trainers (and their teams) a "who" covers: a group key or one trainer.
+  QwillionQuiz.prototype._trainerTeams = function (who) {
+    var trainers = this._needLists().trainers;
+    var group = trainerGroup(who);
+    var teams = [];
+    trainers.forEach(function (t) {
+      t.teams.forEach(function (team) {
+        if (group ? team.group === group.key : t.key === who) teams.push({ name: t.name, ids: team.ids });
+      });
+    });
+    if (!teams.length) throw new Error("Unknown trainer: " + who);
+    return teams;
+  };
+
+  QwillionQuiz.prototype._trainerQuestion = function (spec) {
+    var group = trainerGroup(spec.who);
+    var teams = this._trainerTeams(spec.who);
+    var self = this;
+    var matchers = teams.map(function (t) { return { name: t.name, matches: self._listMatcher(t.ids, false) }; });
+    var trainerName = teams[0].name;
+    function users(p) {
+      var names = [];
+      matchers.forEach(function (m) { if (m.matches(p) && names.indexOf(m.name) === -1) names.push(m.name); });
+      return names;
+    }
+    function matches(p) { return matchers.some(function (m) { return m.matches(p); }); }
+    return {
+      text: group ? group.text : "Name a Pokémon " + trainerName + " uses in the main games.",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) {
+        if (spec.who === "ash") return "One of Ash's Pokémon";
+        var names = users(p);
+        return "Used by " + names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
+      },
+      wrongMessage: function (p) {
+        return p.name + " " + (group ? group.not : "isn't on " + trainerName + "'s team") + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._statCompareQuestion = function (spec) {
+    var a = spec.stat, b = spec.other, la = STAT_LABELS[a], lb = STAT_LABELS[b];
+    function matches(p) { return p.stats[a] > p.stats[b]; }
+    return {
+      text: "Name a Pokémon with higher " + la + " than " + lb + ".",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return la + " " + p.stats[a] + " vs " + lb + " " + p.stats[b]; },
+      wrongMessage: function (p) {
+        return p.name + "'s " + la + " (" + p.stats[a] + ") isn't higher than its " + lb + " (" + p.stats[b] + "). Try again.";
+      }
+    };
+  };
+
+  // The name a letter question goes by: the species' own name, so "Alolan
+  // Vulpix" and "Heat Rotom" start with V and R.
+  QwillionQuiz.prototype._speciesName = function (p) {
+    var base = p.baseSpeciesId && this.byId.get(p.baseSpeciesId);
+    return base ? base.name : p.name;
+  };
+
+  function firstLetter(name) {
+    var n = normalizeName(name);
+    return n ? n.charAt(0).toUpperCase() : "";
+  }
+
+  QwillionQuiz.prototype._letterQuestion = function (spec) {
+    var self = this, letter = spec.letter;
+    function matches(p) { return firstLetter(self._speciesName(p)) === letter; }
+    return {
+      text: "Name a Pokémon whose name starts with " + letter + ".",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return "Starts with " + letter; },
+      wrongMessage: function (p) {
+        return self._speciesName(p) + " starts with " + firstLetter(self._speciesName(p)) + ", not " + letter + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._colorQuestion = function (spec) {
+    var self = this, color = spec.color, label = titleCase(color);
+    this._needExtra();
+    function colorOf(p) { return self._extraOf(p).col; }
+    function matches(p) { return colorOf(p) === color; }
+    return {
+      text: "Name a Pokémon whose Pokédex colour is " + label + " (regional and other forms don't count).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function () { return "Pokédex colour: " + label; },
+      wrongMessage: function (p) {
+        if (!colorOf(p)) return p.name + " is a form, and forms don't have a Pokédex colour of their own. Try again.";
+        return p.name + "'s Pokédex colour is " + titleCase(colorOf(p)) + ", not " + label + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._needMoves = function () {
+    if (this._moves) return this._moves;
+    var g = typeof window !== "undefined" ? window : {};
+    var data = this.movesData || g.QWILLION_POKEMON_MOVES;
+    if (!data) throw new Error("Move data (data/pokemon-moves.js) isn't loaded");
+    // Learner lists are base-36 gaps between ascending ids (see the generator).
+    var learners = {};
+    Object.keys(data.learners).forEach(function (m) {
+      var prev = 0;
+      learners[m] = new Set(data.learners[m].split(".").map(function (d) { prev += parseInt(d, 36); return prev; }));
+    });
+    this._moves = { names: data.names, learners: learners };
+    return this._moves;
+  };
+
+  QwillionQuiz.prototype._moveQuestion = function (spec) {
+    var moves = this._needMoves(), name = moves.names[spec.move], learners = moves.learners[spec.move];
+    function matches(p) { return learners.has(p.id); }
+    return {
+      text: "Name a Pokémon that can learn " + name + " (in any game).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function () { return "Learns " + name; },
+      wrongMessage: function (p) { return p.name + " can't learn " + name + " in any game. Try again."; }
+    };
+  };
+
   QwillionQuiz.prototype._generateWithKind = function () {
     return this.buildQuestion(this._randomSpec());
   };
@@ -730,8 +1237,71 @@
       }),
       regions: REGION_DEX_RANGES.map(function (r) { return { key: r.key, label: r.name }; }),
       types: this.allTypes.map(function (t) { return { key: t, label: titleCase(t), hasMonotype: self.monotypeSet.has(t) }; }),
-      stages: this.stageNumbers.map(function (n) { return { key: n, label: titleCase(ordinalWord(n)) + " stage" }; })
+      stages: this.stageNumbers.map(function (n) { return { key: n, label: titleCase(ordinalWord(n)) + " stage" }; }),
+      bst: { min: this._bstSummary.min, max: this._bstSummary.max, suggested: [300, 400, 450, 500, 550, 600] },
+      sizes: Object.keys(SIZE_MEASURES).map(function (k) {
+        var m = SIZE_MEASURES[k];
+        return { key: k, label: m.label + " (" + m.unit + ")", unit: m.unit, more: m.more, less: m.less, suggested: m.suggested };
+      }),
+      abilities: this.extra ? this.abilityOptions() : [],
+      categories: CATEGORIES.map(function (c) { return { key: c.key, label: c.label }; }),
+      trainers: this.trainerOptions(),
+      letters: this.letterOptions(),
+      colors: this.extra ? this.colorOptions() : [],
+      moves: this._hasMoves() ? this.moveOptions() : []
     };
+  };
+
+  QwillionQuiz.prototype._hasMoves = function () {
+    try { this._needMoves(); return true; } catch (err) { return false; }
+  };
+
+  // A to Z, with how many Pokemon start with each.
+  QwillionQuiz.prototype.letterOptions = function () {
+    var counts = {}, self = this;
+    this.byId.forEach(function (p) { var l = firstLetter(self._speciesName(p)); counts[l] = (counts[l] || 0) + 1; });
+    return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(function (l) { return { key: l, label: l, count: counts[l] || 0 }; })
+      .filter(function (l) { return l.count > 0; });
+  };
+
+  QwillionQuiz.prototype.colorOptions = function () {
+    var extra = this._needExtra(), counts = {};
+    Object.keys(extra.pokemon).forEach(function (id) { var c = extra.pokemon[id].col; if (c) counts[c] = (counts[c] || 0) + 1; });
+    return Object.keys(counts).sort().map(function (c) { return { key: c, label: titleCase(c), count: counts[c] }; });
+  };
+
+  // Every move with how many Pokemon can learn it, by name.
+  QwillionQuiz.prototype.moveOptions = function () {
+    var moves = this._needMoves(), byId = this.byId;
+    return Object.keys(moves.names).map(function (m) {
+      var n = 0;
+      moves.learners[m].forEach(function (id) { if (byId.has(id)) n++; });
+      return { key: m, label: moves.names[m], count: n };
+    }).filter(function (m) { return m.count > 0; })
+      .sort(function (a, b) { return a.label < b.label ? -1 : a.label > b.label ? 1 : 0; });
+  };
+
+  // Every ability with how many Pokemon can have it, by name.
+  QwillionQuiz.prototype.abilityOptions = function () {
+    var extra = this._needExtra();
+    var counts = {};
+    this.byId.forEach(function (p) {
+      (extra.pokemon[p.id] ? extra.pokemon[p.id].a : []).forEach(function (a) { counts[a] = (counts[a] || 0) + 1; });
+    });
+    return Object.keys(extra.abilities).map(function (k) {
+      return { key: k, label: extra.abilities[k], count: counts[k] || 0 };
+    }).filter(function (a) { return a.count > 0; })
+      .sort(function (a, b) { return a.label < b.label ? -1 : a.label > b.label ? 1 : 0; });
+  };
+
+  // Trainer choices: the groups, then every trainer by name.
+  QwillionQuiz.prototype.trainerOptions = function () {
+    var out = TRAINER_GROUPS.map(function (g) { return { key: g.key, label: g.label }; });
+    if (!this.lists) return out;
+    var people = this.lists.trainers.filter(function (t) { return !trainerGroup(t.key); })
+      .map(function (t) { return { key: t.key, label: t.name }; })
+      .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
+    return out.concat(people);
   };
 
   QwillionQuiz.prototype.dualPartnersOf = function (type) {

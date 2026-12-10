@@ -33,6 +33,8 @@ window.QWILLION_UPDATES = [
     notes: [
       { tag: "tweak", text: "Once 100 players have finished the daily, any answer picked by 3% or more of them is Poké Ball rarity." },
       { tag: "tweak", text: "The Master Ball is now a single Pokémon, randomly picked from the rarest answers when the puzzle is made, and its rarity doesn't shift with player answers." },
+      { tag: "tweak", text: "Once 100 answers are in for a question, the first player to catch an answer nobody has given yet gets at least an Ultra Ball for it. After that, it's scored as usual." },
+      { tag: "new", text: "Once 50 answers are in for a question, catching an answer nobody has given yet shows as a First catch!" },
       { tag: "new", text: "After your run, check the eligible answers for each question and see their rarities." },
       { tag: "new", text: "Share your team! After your run, save a picture of your team, score and badges to share or post on X (Twitter)." }
     ]

@@ -244,6 +244,7 @@
     crowdPicks: "2026-12-10", // COMMON_PICK_* above, and the square-root curve in blendPicks
     lockedMaster: "2026-12-10", // the Master Ball is chosen once, when the question is made (see pickMaster)
     answersReveal: "2026-12-10", // the answers on the end screen (js/run-quiz-ui.js)
+    firstCatch: "2026-12-10", // first catches: the label and the Ultra Ball bonus (QwillionQuiz.firstCatch)
     shareCard: "2026-12-10" // the Share button on the end screen (js/share.js); not gameplay, just launched with it
   };
 
@@ -1684,8 +1685,10 @@
       tierSprite: tier.sprite,
       tierDescription: tier.description,
       tierColor: tier.color,
-      spriteUrl: spriteUrl(pokemon.id)
+      spriteUrl: spriteUrl(pokemon.id),
+      firstCatch: !!saved.firstCatch
     };
+    if (saved.firstCatch) caught.tierDescription = FIRST_CATCH_DESCRIPTION;
     this.run.usedPokemonIds.add(pokemon.id);
     this.run.team.push(caught);
     this.run.score += tier.points;
@@ -1720,6 +1723,41 @@
 
   // Ball tiers in rarity order (common -> rarest), for the UI's ball key.
   QwillionQuiz.TIERS = TIER_DEFS;
+
+  // First catches (firstCatch rule): an answer nobody had given yet today
+  // for that question. count and total come from the API after the answer
+  // is recorded (that Pokemon's count, and every answer to the question,
+  // both including this one). Returns { label, ultra }: label once 50
+  // answers were already in, and once 100 were, the catch is at least an
+  // Ultra Ball (a Master Ball stays one). Only the first player to give an
+  // answer gets this; everyone after is scored as usual.
+  var FIRST_CATCH_LABEL_AFTER = 50;
+  var FIRST_CATCH_ULTRA_AFTER = 100;
+  var FIRST_CATCH_DESCRIPTION = "first catch! Nobody had caught this one yet.";
+  QwillionQuiz.firstCatch = function (count, total, date) {
+    var before = (total || 0) - 1;
+    var first = count === 1 && ruleOn("firstCatch", date);
+    return { label: first && before >= FIRST_CATCH_LABEL_AFTER, ultra: first && before >= FIRST_CATCH_ULTRA_AFTER };
+  };
+
+  // Marks the run's latest catch as a first catch, raising it to an Ultra
+  // Ball if ultra and it was below one. Returns the (updated) catch.
+  QwillionQuiz.prototype.markFirstCatch = function (ultra) {
+    var caught = this.run && this.run.team[this.run.team.length - 1];
+    if (!caught) return null;
+    caught.firstCatch = true;
+    var ultraTier = TIER_DEFS.filter(function (t) { return t.key === "ultra"; })[0];
+    if (ultra && caught.tierPoints < ultraTier.points) {
+      this.run.score += ultraTier.points - caught.tierPoints;
+      caught.tierKey = ultraTier.key;
+      caught.tierPoints = ultraTier.points;
+      caught.tierLabel = ultraTier.label;
+      caught.tierSprite = ultraTier.sprite;
+      caught.tierColor = ultraTier.color;
+    }
+    caught.tierDescription = FIRST_CATCH_DESCRIPTION;
+    return caught;
+  };
   QwillionQuiz.spriteUrl = spriteUrl;
   // Whether a rule in RULES_FROM is on for a daily's date (default: today).
   QwillionQuiz.ruleOn = function (rule, date) { return ruleOn(rule, date || releaseToday()); };

@@ -251,7 +251,8 @@
     quietPicks: "2026-12-10", // no "% of players picked this" during a run, only on the end screen (js/run-quiz-ui.js)
     firstCatch: "2026-12-10", // first catches: the label and the Ultra Ball bonus (QwillionQuiz.firstCatch)
     shareCard: "2026-12-10", // the Share button on the end screen (js/share.js); not gameplay, just launched with it
-    commonPool: "2026-12-11" // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
+    commonPool: "2026-12-11", // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
+    ballMix: "2026-12-11" // BALL_MIX_CEILING and MIN_ULTRA_BALLS below: more Great/Ultra Balls, and always a few Ultra Balls
   };
 
   function ruleOn(rule, date) {
@@ -292,10 +293,19 @@
     { key: "premier", points: 30, label: "Premier Ball", sprite: "assets/balls/premier-ball.png", description: "solid pick.", color: "#ffb3c6" },
     { key: "great", points: 60, label: "Great Ball", sprite: "assets/balls/great-ball.png", description: "good find.", color: "#4fa3e3" },
     { key: "ultra", points: 85, label: "Ultra Ball", sprite: "assets/balls/ultra-ball.png", description: "rare pull.", color: "#ffcc33" },
-    { key: "master", points: 100, label: "Master Ball", sprite: "assets/balls/master-ball.png", description: "one in a Qwillion.", color: "#c77dff" }
+    { key: "master", points: 100, label: "Master Ball", sprite: "assets/balls/master-ball.png", description: "rarest answer.", color: "#c77dff" }
   ];
   var MASTER_BALL_COUNT = 1;
   var CUMULATIVE_CEILING = { ultra: 0.10, great: 0.25, premier: 0.65 };
+  // From the ballMix rule: Ultra Ball up to 11.5%, Great Ball up to 29%,
+  // Premier Ball up to 67%, Poké Ball the remaining 33%. And every question
+  // has at least MIN_ULTRA_BALLS Ultra Balls, however small its pool; on a
+  // tiny pool, no more than half of the answers below the Master Ball
+  // (4 answers: 1, 5 or 6 answers: 2, 7 or more: 3). The extra Ultra Balls
+  // push the Great Ball slice down without shrinking it, so on small pools
+  // they come out of the Premier and Poké Balls.
+  var BALL_MIX_CEILING = { ultra: 0.115, great: 0.29, premier: 0.67 };
+  var MIN_ULTRA_BALLS = 3;
 
   // The Master Ball answer (lockedMaster rule) is chosen once, when the
   // question is made, at random from every answer whose popularity score is
@@ -428,10 +438,19 @@
   // forcePoke (optional): Set of ids that are Poké Balls regardless of rank.
   // masterId (optional): the Master Ball answer, whatever its rank; the rest
   // are ranked below it.
-  function assignPoolTiers(pool, forcePoke, masterId) {
+  // ballMix (optional): the ballMix rule is on.
+  function assignPoolTiers(pool, forcePoke, masterId, ballMix) {
     var sorted = pool.slice().sort(function (a, b) { return b.popularityScore - a.popularityScore; });
     var n = sorted.length;
     var masterCount = MASTER_BALL_COUNT;
+    // The last rank (1 = most obscure) of each ball under the ballMix rule.
+    var lastRank = null;
+    if (ballMix) {
+      var upTo = function (share) { return Math.floor(share * n + 1e-9); };
+      var ultraEnd = Math.max(upTo(BALL_MIX_CEILING.ultra), masterCount + Math.min(MIN_ULTRA_BALLS, Math.floor((n - masterCount) / 2)));
+      var greatEnd = Math.max(upTo(BALL_MIX_CEILING.great), ultraEnd + upTo(BALL_MIX_CEILING.great) - upTo(BALL_MIX_CEILING.ultra));
+      lastRank = { ultra: ultraEnd, great: greatEnd, premier: Math.max(upTo(BALL_MIX_CEILING.premier), greatEnd) };
+    }
     var locked = masterId != null && sorted.some(function (e) { return e.id === masterId; });
     if (locked) {
       sorted = sorted.filter(function (e) { return e.id === masterId; })
@@ -446,6 +465,7 @@
       var key;
       if (forcePoke && forcePoke.has(entry.id)) key = "poke";
       else if (rank <= masterCount) key = "master";
+      else if (lastRank) key = rank <= lastRank.ultra ? "ultra" : rank <= lastRank.great ? "great" : rank <= lastRank.premier ? "premier" : "poke";
       else if (rarityFraction <= CUMULATIVE_CEILING.ultra) key = "ultra";
       else if (rarityFraction <= CUMULATIVE_CEILING.great) key = "great";
       else if (rarityFraction <= CUMULATIVE_CEILING.premier) key = "premier";
@@ -878,7 +898,7 @@
       detail: function (p) { return statLabel + ": " + p.stats[statKey]; },
       wrongMessage: function (p) {
         return p.name + "'s " + statLabel + " is " + p.stats[statKey] +
-          " — not " + direction + " than " + x + ". Try again.";
+          ", not " + direction + " than " + x + ". Try again.";
       }
     };
   };
@@ -915,7 +935,7 @@
       detail: function (p) { return p.types.map(titleCase).join("/") + " type"; },
       wrongMessage: function (p) {
         return p.name + " is " + p.types.map(titleCase).join("/") +
-          " type — not " + label + ". Try again.";
+          " type, not " + label + ". Try again.";
       }
     };
   };
@@ -935,7 +955,7 @@
       detail: function (p) { return p.types.map(titleCase).join("/") + " type"; },
       wrongMessage: function (p) {
         return p.name + " is " + p.types.map(titleCase).join("/") +
-          " type — it doesn't have " + label + ". Try again.";
+          " type, not " + label + ". Try again.";
       }
     };
   };
@@ -953,9 +973,9 @@
       detail: function (p) { return titleCase(ordinalWord(p.stage)) + "-stage"; },
       wrongMessage: function (p) {
         if (p.doesNotEvolve) {
-          return p.name + " doesn't evolve at all — it's not a " + ordinal + "-stage Pokémon. Try again.";
+          return p.name + " doesn't evolve, so it isn't a " + ordinal + "-stage Pokémon. Try again.";
         }
-        return p.name + " is a " + ordinalWord(p.stage) + "-stage Pokémon — not " + ordinal + ". Try again.";
+        return p.name + " is a " + ordinalWord(p.stage) + "-stage Pokémon, not " + ordinal + ". Try again.";
       }
     };
   };
@@ -969,7 +989,7 @@
       checker: matchesNoEvolve,
       detail: function () { return "Doesn't evolve"; },
       wrongMessage: function (p) {
-        return p.name + " is part of an evolution line — it's not a stand-alone Pokémon. Try again.";
+        return p.name + " is part of an evolution line. Try again.";
       }
     };
   };
@@ -986,7 +1006,7 @@
       detail: function () { return "From " + name; },
       wrongMessage: function (p) {
         return p.name + " originated in " + originsOf(p).map(regionName).join("/") +
-          " — not " + name + ". Try again.";
+          ", not " + name + ". Try again.";
       }
     };
   };
@@ -1076,7 +1096,7 @@
       checker: matches,
       detail: function (p) { return "Base stat total: " + bstOf(p); },
       wrongMessage: function (p) {
-        return p.name + "'s base stat total is " + bstOf(p) + " — not " + direction + " than " + x + ". Try again.";
+        return p.name + "'s base stat total is " + bstOf(p) + ", not " + direction + " than " + x + ". Try again.";
       }
     };
   };
@@ -1113,8 +1133,8 @@
       checker: matches,
       detail: function (p) { return p.types.map(titleCase).join("/") + " type, from " + region.name; },
       wrongMessage: function (p) {
-        if (!hasType(p)) return p.name + " is " + p.types.map(titleCase).join("/") + " type — it isn't " + typeLabel + ". Try again.";
-        return p.name + " originated in " + originsOf(p).map(regionName).join("/") + " — not " + region.name + ". Try again.";
+        if (!hasType(p)) return p.name + " is " + p.types.map(titleCase).join("/") + " type, not " + typeLabel + ". Try again.";
+        return p.name + " originated in " + originsOf(p).map(regionName).join("/") + ", not " + region.name + ". Try again.";
       }
     };
   };
@@ -1131,8 +1151,8 @@
       checker: matches,
       detail: function (p) { return p.types.map(titleCase).join("/") + " type, " + label + ": " + p.stats[stat]; },
       wrongMessage: function (p) {
-        if (!hasType(p)) return p.name + " is " + p.types.map(titleCase).join("/") + " type — it isn't " + typeLabel + ". Try again.";
-        return p.name + "'s " + label + " is " + p.stats[stat] + " — not " + direction + " than " + x + ". Try again.";
+        if (!hasType(p)) return p.name + " is " + p.types.map(titleCase).join("/") + " type, not " + typeLabel + ". Try again.";
+        return p.name + "'s " + label + " is " + p.stats[stat] + ", not " + direction + " than " + x + ". Try again.";
       }
     };
   };
@@ -1150,7 +1170,7 @@
       checker: matches,
       detail: function (p) { return m.label + ": " + size(p) + " " + m.unit; },
       wrongMessage: function (p) {
-        return p.name + " is " + size(p) + " " + m.unit + " — not " + word + " than " + x + " " + m.unit + ". Try again.";
+        return p.name + " is " + size(p) + " " + m.unit + ", not " + word + " than " + x + " " + m.unit + ". Try again.";
       }
     };
   };
@@ -1490,6 +1510,7 @@
   QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs, master) {
     var crowd = ruleOn("crowdPicks", this.rulesDate || releaseToday());
     var bigPoolOnly = ruleOn("commonPool", this.rulesDate || releaseToday());
+    var ballMix = ruleOn("ballMix", this.rulesDate || releaseToday());
     var pool = this._scorePool(generated.poolIds);
     if (master == null && this._lockedMasterOn()) master = this._chooseMaster(generated);
     var blended = blendPicks(pool, picks, runs, crowd);
@@ -1500,7 +1521,7 @@
       checker: generated.checker,
       detail: generated.detail,
       wrongMessage: generated.wrongMessage,
-      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master),
+      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master, ballMix),
       scored: blended,
       poolSize: pool.length
     };
@@ -1627,7 +1648,7 @@
         pokemon: pokemon,
         spriteUrl: spriteUrl(pokemon.id),
         correctedFrom: found.corrected ? rawName : null,
-        message: pokemon.name + " is already on your team this run — try a different Pokémon."
+        message: pokemon.name + " is already on your team. Try a different Pokémon."
       };
     }
 

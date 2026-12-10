@@ -75,13 +75,13 @@
     if (!currentDaily) { nextDiveEl.hidden = true; return; }
     nextDiveEl.hidden = false;
     if (!currentDaily.isToday || !currentDaily.timeZone) {
-      nextDiveEl.textContent = "That's your team for this route. Check back for the next daily route.";
+      nextDiveEl.textContent = "Route complete. Check back for the next daily route.";
       return;
     }
     function paint() {
       var mins = Math.max(1, Math.ceil(msToMidnight(currentDaily.timeZone) / 60000));
-      nextDiveEl.textContent = "That's your team for today. Next route in " +
-        (mins >= 60 ? Math.floor(mins / 60) + "h " : "") + (mins % 60) + "m.";
+      nextDiveEl.textContent = "Today's route complete. Come back in " +
+        (mins >= 60 ? Math.floor(mins / 60) + "h " : "") + (mins % 60) + "m to play tomorrow's route!";
     }
     paint();
     nextDiveTimer = setInterval(paint, 30000);
@@ -316,7 +316,7 @@
       ballKeyEl.classList.remove("has-lit");
       label.textContent = "Catch rarity";
       label.style.color = "";
-      desc.textContent = "common → one in a Qwillion";
+      desc.textContent = "common → rarest";
     } else {
       var tier = tiers[litIndex];
       ballKeyEl.classList.add("has-lit");
@@ -391,7 +391,7 @@
     feedbackEl.setAttribute("data-state", "wrong");
     var msg = document.createElement("p");
     msg.className = "feedback-message";
-    msg.textContent = "Never heard of “" + guess + "” — try another Pokémon.";
+    msg.textContent = "No Pokémon called “" + guess + "”. Try another.";
     feedbackEl.replaceChildren(msg);
   }
 
@@ -586,7 +586,7 @@
 
   function nextBadgeText(score) {
     var next = window.QwillionQuiz.BADGES.filter(function (b) { return score < b.minScore; })[0];
-    if (!next) return "All eight badges. Champion-level route!";
+    if (!next) return "All eight badges, you're a Champion!";
     return (next.minScore - score) + " more pts for the " + next.name + ".";
   }
 

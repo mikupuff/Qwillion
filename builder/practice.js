@@ -25,7 +25,7 @@
     feedbackEl.setAttribute("data-state", "wrong");
     var msg = document.createElement("p");
     msg.className = "feedback-message";
-    msg.textContent = "Never heard of “" + guess + "” — try another Pokémon.";
+    msg.textContent = "No Pokémon called “" + guess + "”. Try another.";
     feedbackEl.replaceChildren(msg);
   }
 

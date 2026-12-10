@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://qwillion-api.qwillion-api.workers.dev https://pokeapi.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
-<title>QWILLION — the daily route</title>
+<title>Qwillion: the daily route</title>
 <link rel="icon" href="assets/qwilfish.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,8 +24,6 @@
   </header>
 
   <section class="stage">
-    <p class="tier-label">one in a qwillion.</p>
-
     <div id="mainView">
       <h2 class="dive-heading">Head out</h2>
       <p class="dive-sub" id="diveSub">Catch six Pok&eacute;mon to build today's team. No repeats.</p>
@@ -52,7 +50,7 @@
 
       <section class="team-reveal" id="teamReveal" hidden>
         <p class="quiz-kicker">Your team</p>
-        <h3 class="team-reveal-heading">Six caught. Nice route.</h3>
+        <h3 class="team-reveal-heading" id="nextDive" hidden></h3>
         <div class="team-grid" id="teamGrid"></div>
         <div class="team-score" id="teamScore">
           <p class="team-score-label">Badge case</p>
@@ -75,7 +73,6 @@
           <datalist id="answersNames"></datalist>
           <div class="answers-result" id="answersResult" aria-live="polite"></div>
         </section>
-        <p class="next-dive" id="nextDive" hidden></p>
         <button type="button" class="quiz-next" id="playAgainBtn">New team &#8635;</button>
       </section>
     </div>
@@ -133,7 +130,7 @@
     <button class="dialog-close" id="partnerClose" aria-label="Close partner">&times;</button>
     <h2 id="partnerTitle">Partner</h2>
     <hr class="rule" />
-    <p class="pref-desc partner-desc">Walking with <span id="skinCurrent">Qwilfish</span>. Partners will unlock with daily streaks &mdash; for now they're all yours.</p>
+    <p class="pref-desc partner-desc">Walking with <span id="skinCurrent">Qwilfish</span>. Partners will unlock with daily streaks. For now they're all open.</p>
     <div class="skin-picker" id="skinPicker" role="radiogroup" aria-labelledby="partnerTitle"></div>
   </div>
 </dialog>
@@ -177,13 +174,13 @@
 <script src="data/pokemon-extra.js?v=2"></script>
 <script src="data/pokemon-lists.js?v=3"></script>
 <script src="data/pokemon-moves.js?v=1"></script>
-<script src="js/quiz.js?v=31"></script>
+<script src="js/quiz.js?v=33"></script>
 <script src="js/catch-anim.js?v=8"></script>
 <script src="js/catch-screen.js?v=3"></script>
-<script src="js/run-quiz-ui.js?v=37"></script>
-<script src="js/share.js?v=2"></script>
+<script src="js/run-quiz-ui.js?v=39"></script>
+<script src="js/share.js?v=3"></script>
 <script src="js/skins.js?v=4"></script>
-<script src="data/updates.js?v=14"></script>
+<script src="data/updates.js?v=16"></script>
 <script src="js/updates.js?v=2"></script>
 <script src="js/app.js?v=14"></script>
 </body>

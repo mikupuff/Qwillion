@@ -54,28 +54,44 @@ const PRIOR_PICKS = 2;
 // (least), the same scale as the popularity lists.
 // Returns {answers, rates: {pokemonId: [obscurity, expected picks]}}.
 export function allTimeRates(rows) {
-  const byQuestion = new Map();
+  return ratesFromTotals(addToTotals(emptyTotals(), rows));
+}
+
+// The same numbers kept as running totals, so they can be rolled forward a
+// day at a time instead of re-read from the start. Only whole numbers are
+// kept (each question's total answers, each Pokemon's picks), and expected
+// picks are worked out from them in the same order as before, so the result
+// is exactly what reading every row at once would give.
+export function emptyTotals() {
+  return { questions: {}, picked: {} };
+}
+
+// Adds rows ([{question, pokemon_id, count}], pokemon_id 0 = the question's
+// total) into totals, and returns totals.
+export function addToTotals(totals, rows) {
   for (const r of rows) {
-    if (!byQuestion.has(r.question)) byQuestion.set(r.question, { total: 0, picks: new Map() });
-    const q = byQuestion.get(r.question);
-    if (r.pokemon_id === 0) q.total = r.count;
-    else q.picks.set(r.pokemon_id, r.count);
+    const pool = poolFor(r.question);
+    if (!pool.size) continue;
+    if (r.pokemon_id === 0) totals.questions[r.question] = (totals.questions[r.question] || 0) + r.count;
+    else if (pool.has(r.pokemon_id)) totals.picked[r.pokemon_id] = (totals.picked[r.pokemon_id] || 0) + r.count;
   }
-  const picked = new Map();
+  return totals;
+}
+
+// {answers, rates} from running totals (see allTimeRates).
+export function ratesFromTotals(totals) {
   const expected = new Map();
   let answers = 0;
-  for (const [key, q] of byQuestion) {
+  for (const key of Object.keys(totals.questions).sort()) {
     const pool = poolFor(key);
-    if (!pool.size || !q.total) continue;
-    answers += q.total;
-    const share = q.total / pool.size;
-    for (const id of pool) {
-      expected.set(id, (expected.get(id) || 0) + share);
-      picked.set(id, (picked.get(id) || 0) + (q.picks.get(id) || 0));
-    }
+    const total = totals.questions[key];
+    if (!pool.size || !total) continue;
+    answers += total;
+    const share = total / pool.size;
+    for (const id of pool) expected.set(id, (expected.get(id) || 0) + share);
   }
   const ranked = [...expected.keys()]
-    .map((id) => ({ id, rate: (picked.get(id) + PRIOR_PICKS) / (expected.get(id) + PRIOR_PICKS) }))
+    .map((id) => ({ id, rate: ((totals.picked[id] || 0) + PRIOR_PICKS) / (expected.get(id) + PRIOR_PICKS) }))
     .sort((a, b) => b.rate - a.rate);
   const rates = {};
   const last = Math.max(1, ranked.length - 1);

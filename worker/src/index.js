@@ -33,10 +33,10 @@
 // origin or this Worker's own (so other sites can't make their visitors post). Answers and logins
 // are rate-limited per network (an IPv4 address, or an IPv6 /64). Network
 // addresses are only ever stored as an HMAC keyed by the IP_SALT secret.
-// Per-day pick counts are kept as running totals, so reading them costs the
-// same however many people play.
+// Per-day pick counts are kept as running totals in one row per day
+// (day_stats), so reading them costs the same however many people play.
 
-import { isValidAnswer, allTimeRates } from "./game.js";
+import { isValidAnswer, emptyTotals, addToTotals, ratesFromTotals } from "./game.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GAME_LENGTH = 6;
@@ -200,16 +200,31 @@ let currentCache = null;
 
 // One day's numbers, from the running totals: for each question
 // {pokemonId: times picked that day}, and runs = players who answered every
-// question that day.
+// question that day. Two rows read, however many played.
 async function dayPicks(env, date, questions) {
   const keys = questions.map(questionKey);
-  const [counts, finished] = await env.DB.batch([
-    env.DB.prepare("SELECT question, pokemon_id, count FROM day_picks WHERE date = ? AND pokemon_id > 0").bind(date),
+  const [stats, finished] = await env.DB.batch([
+    env.DB.prepare("SELECT picks FROM day_stats WHERE date = ?").bind(date),
     env.DB.prepare("SELECT runs FROM day_runs WHERE date = ?").bind(date),
   ]);
-  const byKey = {};
-  for (const r of counts.results) (byKey[r.question] ||= {})[r.pokemon_id] = r.count;
-  return { picks: keys.map((k) => byKey[k] || {}), runs: finished.results[0]?.runs || 0 };
+  const byKey = stats.results[0] ? JSON.parse(stats.results[0].picks) : {};
+  const picks = keys.map((k) => {
+    const out = {};
+    for (const [id, count] of Object.entries(byKey[k] || {})) if (id !== "0") out[id] = count;
+    return out;
+  });
+  return { picks, runs: finished.results[0]?.runs || 0 };
+}
+
+// A day's day_stats row as [{question, pokemon_id, count}] (pokemon_id 0 =
+// the question's total), questions in key order.
+function statsRows(json) {
+  const byKey = JSON.parse(json);
+  const rows = [];
+  for (const question of Object.keys(byKey).sort()) {
+    for (const [id, count] of Object.entries(byKey[question])) rows.push({ question, pokemon_id: Number(id), count });
+  }
+  return rows;
 }
 
 // How often each Pokemon gets picked when it could be, from every day before
@@ -217,24 +232,40 @@ async function dayPicks(env, date, questions) {
 // fixed all day and everyone playing a daily is scored the same way by them;
 // today's own picks reach scoring through dayPicks instead. Worked out once a
 // day, the first time it's asked for, and kept in the all_time table.
+//
+// To keep that cheap as the history grows, all_time also keeps running
+// totals ("base") for every day up to base_through, the day before yesterday:
+// no more answers can arrive for those (answers are only taken for today and
+// yesterday). Each day the base moves forward by the days it's missing
+// (usually one row of day_stats), and yesterday is added on top.
 let allTimeCache = null;
 
 async function allTimePicks(env, today) {
   const through = addDays(today, -1);
   if (allTimeCache?.through === through) return allTimeCache.data;
-  const row = await env.DB.prepare("SELECT through, answers, rates FROM all_time WHERE id = 1").first();
+  const row = await env.DB.prepare("SELECT through, answers, rates, base_through, base FROM all_time WHERE id = 1").first();
   let data;
   if (row && row.through === through) {
     data = { answers: row.answers, rates: JSON.parse(row.rates) };
   } else {
-    const sums = await env.DB.prepare(
-      "SELECT question, pokemon_id, SUM(count) AS count FROM day_picks WHERE date <= ? GROUP BY question, pokemon_id"
-    ).bind(through).all();
-    data = allTimeRates(sums.results);
+    const settled = addDays(today, -2);
+    // Start over if there's no base yet (or it's somehow ahead of this one).
+    const usable = row?.base_through && row.base_through <= settled;
+    const baseThrough = usable ? row.base_through : "";
+    const base = usable ? JSON.parse(row.base) : emptyTotals();
+    const days = await env.DB.prepare("SELECT date, picks FROM day_stats WHERE date > ? AND date <= ? ORDER BY date")
+      .bind(baseThrough, through).all();
+    let latest = [];
+    for (const day of days.results) {
+      if (day.date <= settled) addToTotals(base, statsRows(day.picks));
+      else latest = statsRows(day.picks); // yesterday, still taking answers
+    }
+    data = ratesFromTotals(addToTotals(structuredClone(base), latest));
     await env.DB.prepare(
-      "INSERT INTO all_time (id, through, answers, rates) VALUES (1, ?1, ?2, ?3) " +
-        "ON CONFLICT(id) DO UPDATE SET through = excluded.through, answers = excluded.answers, rates = excluded.rates"
-    ).bind(through, data.answers, JSON.stringify(data.rates)).run();
+      "INSERT INTO all_time (id, through, answers, rates, base_through, base) VALUES (1, ?1, ?2, ?3, ?4, ?5) " +
+        "ON CONFLICT(id) DO UPDATE SET through = excluded.through, answers = excluded.answers, rates = excluded.rates, " +
+        "base_through = excluded.base_through, base = excluded.base WHERE excluded.through >= all_time.through"
+    ).bind(through, data.answers, JSON.stringify(data.rates), settled, JSON.stringify(base)).run();
   }
   allTimeCache = { through, data };
   return data;
@@ -284,30 +315,31 @@ async function recordAnswer(request, env) {
   // Stored for good in answers (per player, per day). The running totals only
   // move if the answer was new: each step runs only if the one before it
   // changed a row (changes() is 0 when the INSERT OR IGNORE was ignored).
-  // picks: all-time per question. day_picks: per day (pokemon_id 0 = total).
+  // day_stats: the day's counts, one JSON row per day,
+  // {questionKey: {pokemonId: count, "0": total}}; countPath and totalPath
+  // are the JSON paths to this answer's count and the question's total.
   // day_runs: bumped when this answer completes the player's six.
-  const bump = (table, cols) => env.DB.prepare(
-    "INSERT INTO " + table + " (" + cols + ", count) SELECT " + cols.split(",").map((_, i) => "?" + (i + 1)).join(", ") +
-      ", 1 WHERE changes() > 0 ON CONFLICT DO UPDATE SET count = count + 1"
-  );
+  // (The older picks and day_picks tables are no longer written; answers can
+  // rebuild them.)
+  const countPath = "$." + JSON.stringify(key) + "." + JSON.stringify(String(pokemonId));
+  const totalPath = "$." + JSON.stringify(key) + '."0"';
   const results = await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO answers (player, date, question, pokemon_id) VALUES (?, ?, ?, ?)")
       .bind(player, date, key, pokemonId),
-    bump("picks", "question, pokemon_id").bind(key, pokemonId),
-    bump("picks", "question, pokemon_id").bind(key, 0),
-    bump("day_picks", "date, question, pokemon_id").bind(date, key, pokemonId),
-    bump("day_picks", "date, question, pokemon_id").bind(date, key, 0),
+    env.DB.prepare(
+      "INSERT INTO day_stats (date, picks) SELECT ?1, json_set('{}', ?2, 1, ?3, 1) WHERE changes() > 0 " +
+        "ON CONFLICT DO UPDATE SET picks = json_set(picks, ?2, COALESCE(json_extract(picks, ?2), 0) + 1, " +
+        "?3, COALESCE(json_extract(picks, ?3), 0) + 1)"
+    ).bind(date, countPath, totalPath),
     env.DB.prepare(
       "INSERT INTO day_runs (date, runs) SELECT ?1, 1 WHERE changes() > 0 AND " +
         "(SELECT COUNT(*) FROM answers WHERE player = ?2 AND date = ?1) = ?3 " +
         "ON CONFLICT DO UPDATE SET runs = runs + 1"
     ).bind(date, player, new Set(questions.map(questionKey)).size),
-    env.DB.prepare(
-      "SELECT (SELECT count FROM day_picks WHERE date = ?1 AND question = ?2 AND pokemon_id = ?3) AS count, " +
-        "(SELECT count FROM day_picks WHERE date = ?1 AND question = ?2 AND pokemon_id = 0) AS total"
-    ).bind(date, key, pokemonId),
+    env.DB.prepare("SELECT json_extract(picks, ?2) AS count, json_extract(picks, ?3) AS total FROM day_stats WHERE date = ?1")
+      .bind(date, countPath, totalPath),
   ]);
-  const day = results[6].results[0];
+  const day = results[3].results[0] || {};
   return json(200, { count: day.count || 0, total: day.total || 0 });
 }
 

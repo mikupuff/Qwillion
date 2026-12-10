@@ -234,6 +234,10 @@
   // a Poké Ball, whatever the lists say.
   var COMMON_PICK_MIN_RUNS = 100;
   var COMMON_PICK_SHARE = 0.03;
+  // ...but only on a question with more than COMMON_PICK_MIN_POOL valid
+  // answers (commonPool rule). In a small pool lots of answers clear 3%
+  // without being common, so there the usual tiers stand.
+  var COMMON_PICK_MIN_POOL = 50;
 
   // Gameplay changes can be pushed any time and switch on with a daily: each
   // rule here starts with the daily of that date (YYYY-MM-DD), so a whole
@@ -246,7 +250,8 @@
     answersReveal: "2026-12-10", // the answers on the end screen (js/run-quiz-ui.js)
     quietPicks: "2026-12-10", // no "% of players picked this" during a run, only on the end screen (js/run-quiz-ui.js)
     firstCatch: "2026-12-10", // first catches: the label and the Ultra Ball bonus (QwillionQuiz.firstCatch)
-    shareCard: "2026-12-10" // the Share button on the end screen (js/share.js); not gameplay, just launched with it
+    shareCard: "2026-12-10", // the Share button on the end screen (js/share.js); not gameplay, just launched with it
+    commonPool: "2026-12-11" // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
   };
 
   function ruleOn(rule, date) {
@@ -496,9 +501,11 @@
   }
 
   // Ids picked by at least COMMON_PICK_SHARE of a question's answers today,
-  // once COMMON_PICK_MIN_RUNS runs are in; otherwise null.
-  function commonPicks(pool, picks, runs) {
+  // once COMMON_PICK_MIN_RUNS runs are in; otherwise null. bigPoolOnly (the
+  // commonPool rule): also null unless the pool is over COMMON_PICK_MIN_POOL.
+  function commonPicks(pool, picks, runs, bigPoolOnly) {
     if (!picks || !runs || runs < COMMON_PICK_MIN_RUNS) return null;
+    if (bigPoolOnly && pool.length <= COMMON_PICK_MIN_POOL) return null;
     var total = 0;
     pool.forEach(function (e) { total += picks[e.id] || 0; });
     if (!total) return null;
@@ -1482,6 +1489,7 @@
   // Without it (and the lockedMaster rule on), one is picked at random.
   QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs, master) {
     var crowd = ruleOn("crowdPicks", this.rulesDate || releaseToday());
+    var bigPoolOnly = ruleOn("commonPool", this.rulesDate || releaseToday());
     var pool = this._scorePool(generated.poolIds);
     if (master == null && this._lockedMasterOn()) master = this._chooseMaster(generated);
     var blended = blendPicks(pool, picks, runs, crowd);
@@ -1492,7 +1500,7 @@
       checker: generated.checker,
       detail: generated.detail,
       wrongMessage: generated.wrongMessage,
-      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs) : null, master),
+      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master),
       scored: blended,
       poolSize: pool.length
     };

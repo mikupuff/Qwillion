@@ -19,6 +19,13 @@
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
   {
+    version: "0.7.2",
+    date: "2026-12-11",
+    notes: [
+      { tag: "tweak", text: "Picks that reach 3% now only become a Poké Ball on questions with more than 50 possible answers." }
+    ]
+  },
+  {
     version: "0.7.1",
     date: "2026-12-10",
     title: "Room for more trainers",

@@ -449,7 +449,9 @@
       if (r) {
         var first = window.QwillionQuiz.firstCatch(r.count, r.total, dailyDate);
         if (first.label) caught = quiz.markFirstCatch(first.ultra);
-        picks = first.label ? "First catch!" : pickText(r.count, r.total);
+        // From the quietPicks daily, how many players picked it waits for the end screen.
+        var quiet = window.QwillionQuiz.ruleOn("quietPicks", dailyDate);
+        picks = first.label ? "First catch!" : quiet ? "" : pickText(r.count, r.total);
       }
       showCaught(caught, isLastQuestion, correctedFrom, picks, r ? null : res.later);
     });
@@ -480,7 +482,9 @@
     var picksEl = resultEl.querySelector(".catch-picks");
     picksEl.textContent = picksText;
     // The API was slow: show the percentage when it comes (no first-catch bonus).
-    if (picksLater) picksLater.then(function (r) { picksEl.textContent = pickText(r.count, r.total); });
+    if (picksLater && !window.QwillionQuiz.ruleOn("quietPicks", dailyDate)) {
+      picksLater.then(function (r) { picksEl.textContent = pickText(r.count, r.total); });
+    }
     playCatch(resultEl, {
       caught: true,
       name: caught.pokemon.name,

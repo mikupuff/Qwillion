@@ -244,6 +244,7 @@
     crowdPicks: "2026-12-10", // COMMON_PICK_* above, and the square-root curve in blendPicks
     lockedMaster: "2026-12-10", // the Master Ball is chosen once, when the question is made (see pickMaster)
     answersReveal: "2026-12-10", // the answers on the end screen (js/run-quiz-ui.js)
+    quietPicks: "2026-12-10", // no "% of players picked this" during a run, only on the end screen (js/run-quiz-ui.js)
     firstCatch: "2026-12-10", // first catches: the label and the Ultra Ball bonus (QwillionQuiz.firstCatch)
     shareCard: "2026-12-10" // the Share button on the end screen (js/share.js); not gameplay, just launched with it
   };

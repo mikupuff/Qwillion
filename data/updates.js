@@ -31,11 +31,10 @@ window.QWILLION_UPDATES = [
     date: "2026-12-10",
     title: "The crowd decides",
     notes: [
-      { tag: "tweak", text: "Once 100 players have finished the daily, any answer picked by 3% or more of them is a Poké Ball." },
-      { tag: "tweak", text: "One hugely popular answer no longer makes the next most popular ones look rare." },
-      { tag: "tweak", text: "When several answers are about equally obscure, which one is the Master Ball is now picked at random, and it stays put all day." },
-      { tag: "new", text: "After your run, see the answers: the ten most picked for each question, and a search to check which ball any Pokémon would have been." },
-      { tag: "new", text: "Share your team! The new Share button makes a picture of your team, score and badges to copy, download or post on X." }
+      { tag: "tweak", text: "Once 100 players have finished the daily, any answer picked by 3% or more of them is Poké Ball rarity." },
+      { tag: "tweak", text: "The Master Ball is now a single Pokémon, randomly picked from the rarest answers when the puzzle is made, and its rarity doesn't shift with player answers." },
+      { tag: "new", text: "After your run, check the eligible answers for each question and see their rarities." },
+      { tag: "new", text: "Share your team! After your run, save a picture of your team, score and badges to share or post on X (Twitter)." }
     ]
   },
   {

@@ -24,6 +24,16 @@
 
   var nextDiveEl = document.getElementById("nextDive");
 
+  var answersEl = document.getElementById("runAnswers");
+  var answersTabs = document.getElementById("answersTabs");
+  var answersQuestion = document.getElementById("answersQuestion");
+  var answersSub = document.getElementById("answersSub");
+  var answersTop = document.getElementById("answersTop");
+  var answersSearch = document.getElementById("answersSearch");
+  var answersInput = document.getElementById("answersInput");
+  var answersNames = document.getElementById("answersNames");
+  var answersResult = document.getElementById("answersResult");
+
   var quiz = null;
   var awaitingContinue = false;
   var dailyDate = null; // date of the daily being played; null in a random route
@@ -120,6 +130,8 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (game) {
         if (!game || !game.picks || game.date !== dailyDate) return;
+        answerPicks = game.picks;
+        renderAnswers();
         quiz.getRunTeam().forEach(function (member, i) {
           var picks = game.picks[i] || {};
           var total = Object.keys(picks).reduce(function (sum, id) { return sum + picks[id]; }, 0);
@@ -131,6 +143,130 @@
   }
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) refreshTeamPicks();
+  });
+
+  // ---------- Answers (end screen): for each question, the ten answers
+  // players gave most (or, with no picks yet, the most popular ones), and a
+  // search to see which ball any Pokemon would have been. ----------
+
+  var ANSWERS_TOP = 10;
+  var answerPicks = null;   // today's picks per question, in a daily
+  var answerIndex = 0;      // question shown
+
+  function picksTotal(picks) {
+    return Object.keys(picks || {}).reduce(function (sum, id) { return sum + picks[id]; }, 0);
+  }
+
+  function pctText(count, total) {
+    if (!total) return "";
+    var pct = 100 * (count || 0) / total;
+    return (count && pct < 1 ? "<1" : Math.round(pct)) + "%";
+  }
+
+  function ballHtml(tier) {
+    return '<span class="answers-ball" style="color:' + tier.color + '">' +
+      '<img src="' + tier.sprite + '" alt="" />' + tier.label + "</span>";
+  }
+
+  function answerRowHtml(id, rank, tier, pct, mine) {
+    var mon = quiz.byId.get(id);
+    return '<li class="answers-row' + (mine ? " is-mine" : "") + '">' +
+      (rank ? '<span class="answers-rank">' + rank + "</span>" : "") +
+      '<img class="answers-sprite" src="' + window.QwillionQuiz.spriteUrl(id) + '" alt="" loading="lazy" />' +
+      '<span class="answers-name">' + escapeHtml(mon ? mon.name : "#" + id) + (mine ? ' <span class="answers-mine">yours</span>' : "") + "</span>" +
+      (pct ? '<span class="answers-pct">' + pct + "</span>" : "") +
+      ballHtml(tier) + "</li>";
+  }
+
+  function fillAnswerNames() {
+    if (answersNames.options.length) return;
+    var names = [];
+    quiz.byId.forEach(function (p) { names.push(p.name); });
+    answersNames.innerHTML = names.sort().map(function (n) { return '<option value="' + escapeHtml(n) + '"></option>'; }).join("");
+  }
+
+  function showAnswers() {
+    if (!window.QwillionQuiz.ruleOn("answersReveal", dailyDate)) return;
+    fillAnswerNames();
+    // The freshest picks: from refreshTeamPicks if it's back, else the ones
+    // the game started with.
+    answerPicks = dailyDate ? answerPicks || (currentDaily && currentDaily.picks) || null : null;
+    answerIndex = 0;
+    answersTabs.innerHTML = quiz.run.questions.map(function (q, i) {
+      return '<button type="button" role="tab" class="answers-tab" data-index="' + i + '">Q' + (i + 1) + "</button>";
+    }).join("");
+    answersResult.innerHTML = "";
+    answersInput.value = "";
+    answersEl.hidden = false;
+    renderAnswers();
+  }
+
+  function renderAnswers() {
+    if (answersEl.hidden || !quiz.run) return;
+    var info = quiz.runAnswers(answerIndex);
+    if (!info) return;
+    answersTabs.querySelectorAll(".answers-tab").forEach(function (tab, i) {
+      tab.setAttribute("aria-selected", String(i === answerIndex));
+    });
+    var mine = quiz.run.team[answerIndex] ? quiz.run.team[answerIndex].pokemon.id : null;
+    var picks = answerPicks && answerPicks[answerIndex];
+    var total = picksTotal(picks);
+    var rows;
+    answersQuestion.textContent = info.text;
+    if (total) {
+      var ids = Object.keys(picks).map(Number).filter(function (id) { return info.tierOf(id); })
+        .sort(function (a, b) { return picks[b] - picks[a] || a - b; })
+        .slice(0, ANSWERS_TOP);
+      answersSub.textContent = "Most answered by players today · " + info.poolSize + " valid answers";
+      rows = ids.map(function (id, n) {
+        return answerRowHtml(id, n + 1, info.tierOf(id), pctText(picks[id], total), id === mine);
+      });
+    } else {
+      answersSub.textContent = "Most popular answers · " + info.poolSize + " valid answers";
+      rows = info.popular.slice(0, ANSWERS_TOP).map(function (id, n) {
+        return answerRowHtml(id, n + 1, info.tierOf(id), "", id === mine);
+      });
+    }
+    answersTop.innerHTML = rows.join("");
+    if (answersInput.value.trim()) checkAnswer(answersInput.value);
+  }
+
+  function checkAnswer(raw) {
+    var info = quiz.runAnswers(answerIndex);
+    var found = quiz.findPokemon(raw);
+    if (!found) {
+      answersResult.innerHTML = '<p class="answers-miss">Never heard of “' + escapeHtml(raw) + "”.</p>";
+      return;
+    }
+    var mon = found.pokemon;
+    var tier = info.tierOf(mon.id);
+    if (!tier) {
+      answersResult.innerHTML = '<p class="answers-miss">' + escapeHtml(info.missMessage(mon)) + "</p>";
+      return;
+    }
+    var picks = answerPicks && answerPicks[answerIndex];
+    var total = picksTotal(picks);
+    var mine = quiz.run.team[answerIndex] && quiz.run.team[answerIndex].pokemon.id === mon.id;
+    answersResult.innerHTML = '<ol class="answers-top">' +
+      answerRowHtml(mon.id, 0, tier, total ? pctText(picks[mon.id], total) : "", mine) + "</ol>";
+  }
+
+  answersTabs.addEventListener("click", function (e) {
+    var tab = e.target.closest(".answers-tab");
+    if (!tab) return;
+    answerIndex = Number(tab.dataset.index);
+    renderAnswers();
+  });
+  answersSearch.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var raw = answersInput.value.trim();
+    if (raw) checkAnswer(raw);
+  });
+  // Picking a name from the suggestions checks it straight away.
+  answersInput.addEventListener("input", function () {
+    var raw = answersInput.value.trim();
+    var found = raw && quiz.findPokemon(raw);
+    if (found && !found.corrected && found.pokemon.name.toLowerCase() === raw.toLowerCase()) checkAnswer(raw);
   });
 
   // ---------- Ball key: every tier in rarity order, joined by a line; the
@@ -466,6 +602,8 @@
     clearRevealTimers();
     resetBadgeCase();
     teamGrid.innerHTML = "";
+    answersEl.hidden = true;
+    answerPicks = null;
     var slots = team.map(function (member) {
       var slot = buildTeamSlot(member);
       teamGrid.appendChild(slot);
@@ -486,12 +624,14 @@
       }, startAt + REVEAL_SHAKE_MS);
     });
     later(function () { showScore(score); }, team.length * REVEAL_STAGGER_MS + 200);
+    later(showAnswers, team.length * REVEAL_STAGGER_MS + 600);
   }
 
   // Only shown in a random route (no daily available).
   playAgainBtn.addEventListener("click", function () {
     clearRevealTimers();
     teamReveal.hidden = true;
+    answersEl.hidden = true;
     card.hidden = false;
     startNewRun(null);
   });
@@ -502,7 +642,7 @@
   function startNewRun(daily) {
     resetTeamRail();
     dailyDate = daily ? daily.date : null;
-    var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs) : quiz.startRun(RUN_LENGTH);
+    var q = daily ? quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs, daily.date) : quiz.startRun(RUN_LENGTH);
     var saved = daily && loadSaved(daily.date);
     if (saved && saved.catches.length) {
       try {
@@ -520,7 +660,7 @@
       } catch (err) {
         console.warn("Qwillion: couldn't restore your saved route.", err);
         resetTeamRail();
-        q = quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs);
+        q = quiz.startRun(RUN_LENGTH, daily.questions, daily.picks, daily.runs, daily.date);
       }
     }
     renderQuestion(q);

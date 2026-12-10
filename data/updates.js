@@ -4,7 +4,9 @@
 //
 //   {
 //     version: "0.6.0",            // shown as "v0.6.0"
-//     date: "2026-12-10",          // YYYY-MM-DD
+//     date: "2026-12-10",          // YYYY-MM-DD: the daily it goes live with. Hidden until
+//                                  // then, so a patch can be pushed early. A gameplay change
+//                                  // also needs the same date in RULES_FROM (js/quiz.js).
 //     title: "Short headline",     // optional
 //     notes: [
 //       { tag: "new",   text: "Something players can now do." },
@@ -16,6 +18,17 @@
 // Tags: new, fix, tweak, behind (behind-the-scenes work, shown as "Tech"). Text is plain text.
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
+  {
+    version: "0.7.0",
+    date: "2026-12-10",
+    title: "The crowd decides",
+    notes: [
+      { tag: "tweak", text: "Once 100 players have finished the daily, any answer picked by 3% or more of them is a Poké Ball." },
+      { tag: "tweak", text: "One hugely popular answer no longer makes the next most popular ones look rare." },
+      { tag: "tweak", text: "When several answers are about equally obscure, which one is the Master Ball is now picked at random, and it stays put all day." },
+      { tag: "new", text: "After your run, see the answers: the ten most picked for each question, and a search to check which ball any Pokémon would have been." }
+    ]
+  },
   {
     version: "0.6.1",
     date: "2026-12-09",

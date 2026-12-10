@@ -133,7 +133,7 @@
     return Promise.race([sent, timedOut]).then(function (r) { return { now: r, later: sent }; });
   }
 
-  // Latest percentages on the end screen, refreshed when you come back to
+  // Latest percentages for the answers list on the end screen, refreshed when you come back to
   // the tab.
   function refreshTeamPicks() {
     if (!dailyDate || teamReveal.hidden) return;
@@ -143,12 +143,6 @@
         if (!game || !game.picks || game.date !== dailyDate) return;
         answerPicks = game.picks;
         renderAnswers();
-        quiz.getRunTeam().forEach(function (member, i) {
-          var picks = game.picks[i] || {};
-          var total = Object.keys(picks).reduce(function (sum, id) { return sum + picks[id]; }, 0);
-          var el = teamGrid.children[i] && teamGrid.children[i].querySelector(".team-slot-picks");
-          if (el) el.textContent = member.firstCatch ? "First catch!" : pickText(picks[member.pokemon.id], total);
-        });
       })
       .catch(function () { /* keep what's shown */ });
   }
@@ -548,7 +542,7 @@
       '<p class="team-slot-name">' + member.pokemon.name + "</p>" +
       '<p class="team-slot-tier" style="color:' + member.tierColor + '">' + member.tierLabel + "</p>" +
       '<p class="team-slot-points">+' + member.tierPoints + "</p>" +
-      '<p class="team-slot-picks"></p>';
+      '<p class="team-slot-picks">' + (member.firstCatch ? "First catch!" : "") + "</p>";
     return slot;
   }
 

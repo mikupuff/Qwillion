@@ -141,7 +141,6 @@
       // Footer.
       ctx.fillStyle = "#04101fcc";
       ctx.fillRect(0, H - 62, W, 62);
-      text(ctx, "one in a qwillion.", 48, H - 22, 30, "#ff7a6b", "left");
       text(ctx, SITE_URL.replace(/^https:\/\//, "").replace(/\/$/, ""), W - 48, H - 22, 30, "#5ce1f0", "right");
     });
   }
@@ -168,7 +167,7 @@
 
   copyBtn.addEventListener("click", function () {
     copyImage().then(function () {
-      say("Image copied. Paste it anywhere!");
+      say("Image copied.");
     }, function () {
       say("Your browser won't copy images. Try Download instead.");
     });
@@ -185,7 +184,7 @@
       a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
       say("Saved " + fileName() + ".");
-    }, function () { say("Couldn't make the image, sorry."); });
+    }, function () { say("Couldn't make the image."); });
   });
 
   // X (Twitter) can't take an image from a link, so copy it first: then it's one paste.

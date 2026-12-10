@@ -22,15 +22,15 @@ window.QWILLION_UPDATES = [
     version: "0.7.2",
     date: "2026-12-11",
     notes: [
-      { tag: "tweak", text: "Picks that reach 3% now only become a Poké Ball on questions with more than 50 possible answers." }
+      { tag: "tweak", text: "Picks that reach 3% now only become a Poké Ball on questions with more than 50 possible answers." },
+      { tag: "tweak", text: "Rebalanced answer scoring a bit for smoother gameplay." }
     ]
   },
   {
     version: "0.7.1",
     date: "2026-12-10",
-    title: "Room for more trainers",
     notes: [
-      { tag: "behind", text: "The server now does a fraction of the work for each player, so the daily keeps running smoothly as more of you play." }
+      { tag: "behind", text: "The server does much less work per player, so the daily can handle more players." }
     ]
   },
   {
@@ -52,7 +52,7 @@ window.QWILLION_UPDATES = [
     date: "2026-12-09",
     title: "A tidier menu",
     notes: [
-      { tag: "tweak", text: "The menu now shows only what works: Daily route, Partner, Settings and Updates." },
+      { tag: "tweak", text: "The menu now only has Daily route, Partner, Settings and Updates." },
       { tag: "tweak", text: "Pick your partner from the new Partner page in the menu instead of Settings." },
       { tag: "tweak", text: "Settings moved into the menu, so the button in the top right is gone." }
     ]
@@ -62,23 +62,22 @@ window.QWILLION_UPDATES = [
     date: "2026-12-09",
     title: "The daily route",
     notes: [
-      { tag: "new", text: "Qwillion leaves the water! Each day you head out of New Bark Town along Route 29 to catch your team." },
+      { tag: "new", text: "The game now takes place on Route 29, starting from New Bark Town." },
       { tag: "new", text: "Catches now happen out on the route: your Poké Ball flies at the Pokémon right there in the grass." },
       { tag: "new", text: "Twelve new kinds of question, from abilities and moves to colors, sizes and first letters." },
       { tag: "new", text: "New partners to walk with: Wailmer, Finneon, Mantyke, Huntail and Eelektrik." },
       { tag: "tweak", text: "Your score is counted in steps along the route instead of metres deep, and Dive is now Throw." },
-      { tag: "tweak", text: "Skins are now partners. Gyarados, Sharpedo, Chinchou, Lanturn and Overqwil have stepped aside." },
+      { tag: "tweak", text: "Skins are now partners. Gyarados, Sharpedo, Chinchou, Lanturn and Overqwil were removed." },
       { tag: "tweak", text: "The badge case now holds Johto's eight badges, from the Zephyr Badge to the Rising Badge." },
-      { tag: "tweak", text: "Rarer answers are rarer: each question has exactly one Master Ball answer, a few more Ultra Balls and fewer Poké Balls." }
+      { tag: "tweak", text: "Each question now has exactly one Master Ball answer, a few more Ultra Balls and fewer Poké Balls." }
     ]
   },
   {
     version: "0.5.0",
     date: "2026-12-08",
-    title: "Catch it like you mean it",
     notes: [
       { tag: "new", text: "Right answers now play the catch animation full screen." },
-      { tag: "new", text: "Skins are here! Dive as a different Fish Pokémon — swap anytime in Settings." },
+      { tag: "new", text: "Skins: play as a different Fish Pokémon. Change it in Settings." },
       { tag: "new", text: "Regional variants and other alternate forms now count as answers." },
       { tag: "new", text: "Small typos in your guesses get autocorrected." }
     ]
@@ -111,7 +110,7 @@ window.QWILLION_UPDATES = [
   {
     version: "0.1.0",
     date: "2026-10-29",
-    title: "First dive",
+    title: "First release",
     notes: [
       { tag: "new", text: "Qwillion beta: catch six Pokémon to build a team." }
     ]

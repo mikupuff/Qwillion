@@ -4,7 +4,12 @@
 (function () {
   "use strict";
 
-  var updates = Array.isArray(window.QWILLION_UPDATES) ? window.QWILLION_UPDATES : [];
+  // An entry dated after today (in the release timezone) is a patch pushed
+  // ahead of its daily: it stays hidden until that daily goes live.
+  var today = typeof window.qwillionReleaseToday === "function" ? window.qwillionReleaseToday() : null;
+  var updates = (Array.isArray(window.QWILLION_UPDATES) ? window.QWILLION_UPDATES : []).filter(function (u) {
+    return !today || !u.date || String(u.date) <= today;
+  });
   var SEEN_KEY = "qwillion:updatesSeen";
   var TAGS = {
     "new": "New",

@@ -99,6 +99,7 @@
     addSearchList("devAbilityList", options.abilities);
     addSearchList("devMoveList", options.moves);
     for (var i = 0; i < GAME_LENGTH; i++) specs.push(quiz.randomSpec());
+    rollAllMasters();
     renderAllSlots();
     api("GET", "/api/builder/status").then(function (st) {
       targetEl.textContent = "Publishing to " + st.api + (st.target === "live" ? " (the live site)" : " (local test API)");
@@ -223,6 +224,42 @@
     return '<p class="dev-note">No settings for this structure.</p>';
   }
 
+  // Each question's Master Ball answer is picked here, once, and saved with
+  // the daily (spec.master), so it never moves while the day is played. It's
+  // picked again whenever the question changes, never the same as another
+  // question's, and never shown (so you can play your own dailies).
+  function rollMaster(i) {
+    var taken = specs.filter(function (s, j) { return j !== i && s.master; }).map(function (s) { return s.master; });
+    var id = null;
+    try { id = quiz.pickMaster(specs[i], taken); } catch (err) { /* shown as an error in the preview */ }
+    if (id) specs[i].master = id;
+    else delete specs[i].master;
+  }
+
+  function rollAllMasters() {
+    specs.forEach(function (s) { delete s.master; });
+    for (var i = 0; i < GAME_LENGTH; i++) rollMaster(i);
+  }
+
+  // Keeps masters loaded with a published game, rolling any that are
+  // missing, no longer valid, or shared with an earlier question.
+  function checkMasters() {
+    var seen = {};
+    specs.forEach(function (s, i) {
+      var ok = false;
+      try { ok = s.master && !seen[s.master] && quiz.buildQuestion(s).poolIds.indexOf(s.master) !== -1; } catch (err) { ok = false; }
+      if (!ok) rollMaster(i);
+      if (specs[i].master) seen[specs[i].master] = true;
+    });
+  }
+
+  // The question itself, without its hidden Master Ball answer.
+  function questionOnly(spec) {
+    var out = {};
+    Object.keys(spec).forEach(function (k) { if (k !== "master") out[k] = spec[k]; });
+    return out;
+  }
+
   function previewHtml(spec) {
     var p;
     try { p = quiz.previewQuestion(spec); } catch (err) {
@@ -231,10 +268,13 @@
     var tiers = window.QwillionQuiz.TIERS;
     var rows = tiers.slice().reverse().map(function (t) {
       var names = p.byTier[t.key];
-      // Show the most obscure few for the rare tiers, the most popular for the rest.
-      var sample = (t.key === "master" || t.key === "ultra") ? names.slice(-3).reverse() : names.slice(0, 3);
+      // The rare tiers stay hidden, so the dailies can be played without
+      // spoilers. The rest show their most popular few.
+      var hidden = t.key === "master" || t.key === "ultra";
+      var sample = hidden ? [] : names.slice(0, 3);
       return '<li><img src="' + t.sprite + '" alt="" /><span class="dev-tier-count" style="color:' + t.color + '">' + names.length + "</span>" +
-        '<span class="dev-tier-names">' + esc(sample.join(", ")) + (names.length > sample.length ? "…" : "") + "</span></li>";
+        '<span class="dev-tier-names">' + (hidden ? '<span class="dev-note">hidden</span>' :
+          esc(sample.join(", ")) + (names.length > sample.length ? "…" : "")) + "</span></li>";
     }).join("");
     return '<p class="dev-preview-text">' + esc(p.text) + "</p>" +
       '<p class="dev-pool' + (p.poolSize === 0 ? " dev-error" : p.poolSize < SMALL_POOL ? " dev-warn" : "") + '">' +
@@ -317,6 +357,7 @@
     }
     else if (role === "type2") spec.types = v ? [spec.types[0], v] : [spec.types[0]];
     else return;
+    rollMaster(i);
     renderSlot(i);
   });
 
@@ -327,6 +368,7 @@
     var n = Number(e.target.value);
     if (e.target.value === "" || !isFinite(n)) return;
     specs[i].value = parseValue(specs[i], n);
+    rollMaster(i);
     slotsEl.children[i].querySelector(".dev-preview").innerHTML = previewHtml(specs[i]);
     renderWarnings();
   });
@@ -337,15 +379,18 @@
     var i = slotIndexOf(btn);
     if (btn.dataset.role === "random") {
       specs[i] = quiz.randomSpec(specs[i].kind);
+      rollMaster(i);
       renderSlot(i);
     } else if (btn.dataset.role === "suggest") {
       specs[i].value = Number(btn.dataset.value);
+      rollMaster(i);
       renderSlot(i);
     }
   });
 
   $("dailyRandomAll").addEventListener("click", function () {
     for (var i = 0; i < GAME_LENGTH; i++) specs[i] = quiz.randomSpec();
+    rollAllMasters();
     renderAllSlots();
   });
 
@@ -363,7 +408,7 @@
       }
       if (p.poolSize === 0) errors.push(label + " has no valid answers.");
       else if (p.poolSize < SMALL_POOL) warnings.push(label + " only has " + p.poolSize + " answers.");
-      var key = JSON.stringify(spec);
+      var key = JSON.stringify(questionOnly(spec));
       if (seen[key] !== undefined) warnings.push(label + " is the same question as Q" + (seen[key] + 1) + ".");
       else seen[key] = i;
     });
@@ -422,6 +467,7 @@
 
   function onDateChange() {
     var date = dateEl.value;
+    quiz.rulesDate = date || null; // previews score by the rules of the day being built
     var isPublished = publishedDates.indexOf(date) !== -1;
     deleteBtn.hidden = !isPublished;
     statusEl.textContent = "";
@@ -435,6 +481,7 @@
       .then(function (game) {
         if (!Array.isArray(game.questions) || game.questions.length !== GAME_LENGTH) throw new Error("bad file");
         specs = game.questions.map(function (q) { return JSON.parse(JSON.stringify(q)); });
+        checkMasters();
         renderAllSlots();
         dateNote.textContent = "Editing the published game for " + date + ". Publishing again overwrites it.";
       })
@@ -463,6 +510,7 @@
   publishBtn.addEventListener("click", function () {
     var pr = problems();
     if (pr.errors.length) return;
+    checkMasters();
     var date = dateEl.value;
     var overwriting = publishedDates.indexOf(date) !== -1;
     if (date === serverToday && !window.confirm("Replace the game players have TODAY (" + date + ")?")) return;

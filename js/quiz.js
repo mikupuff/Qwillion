@@ -229,6 +229,32 @@
   var PLAYER_WEIGHT_MAX = 0.75;
   var PLAYER_WEIGHT_HALFWAY = 50; // runs at which players count for half of the max
 
+  // Once COMMON_PICK_MIN_RUNS runs are in, the crowd has spoken: any answer
+  // picked by at least COMMON_PICK_SHARE of today's answers to a question is
+  // a Poké Ball, whatever the lists say.
+  var COMMON_PICK_MIN_RUNS = 100;
+  var COMMON_PICK_SHARE = 0.03;
+
+  // Gameplay changes can be pushed any time and switch on with a daily: each
+  // rule here starts with the daily of that date (YYYY-MM-DD), so a whole
+  // day is always scored the same way. Give the matching Updates entry
+  // (data/updates.js) the same date. Once a date has passed, the rule can be
+  // folded into the code and its entry removed.
+  var RULES_FROM = {
+    crowdPicks: "2026-12-10", // COMMON_PICK_* above, and the square-root curve in blendPicks
+    lockedMaster: "2026-12-10", // the Master Ball is chosen once, when the question is made (see pickMaster)
+    answersReveal: "2026-12-10" // the answers on the end screen (js/run-quiz-ui.js)
+  };
+
+  function ruleOn(rule, date) {
+    return !!date && date >= RULES_FROM[rule];
+  }
+
+  function releaseToday() {
+    var g = typeof window !== "undefined" ? window : {};
+    return typeof g.qwillionReleaseToday === "function" ? g.qwillionReleaseToday() : null;
+  }
+
   // All-time picks: how often each Pokemon gets picked when it's a valid
   // answer, over every past daily (worked out by the API). This blends into
   // the three lists for every question, daily or random, before today's
@@ -263,8 +289,46 @@
   var MASTER_BALL_COUNT = 1;
   var CUMULATIVE_CEILING = { ultra: 0.10, great: 0.25, premier: 0.65 };
 
+  // The Master Ball answer (lockedMaster rule) is chosen once, when the
+  // question is made, at random from every answer whose popularity score is
+  // within MASTER_TIE_MARGIN of the most obscure one, so near-ties don't
+  // always hand it to the same Pokemon. It never moves after that, however
+  // players answer, and no two questions in a game share one. A daily
+  // stores it in its spec as "master"; one without it (published before the
+  // builder picked them) gets one from a seed made of its date, so every
+  // player still gets the same one.
+  var MASTER_TIE_MARGIN = 0.02;
+
   function randInt(n) {
     return Math.floor(Math.random() * n);
+  }
+
+  // A repeatable random number source (0 to 1) from a string.
+  function seededRandom(text) {
+    var h = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return function () {
+      h = (h + 0x6D2B79F5) | 0;
+      var t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // pool: [{ id, popularityScore }]. The ids that could be the Master Ball,
+  // leaving out taken (a Set): the most obscure left and its near-ties.
+  function masterCandidates(pool, taken) {
+    var left = pool.filter(function (e) { return !taken || !taken.has(e.id); });
+    if (!left.length) left = pool;
+    var top = -Infinity;
+    left.forEach(function (e) { if (e.popularityScore > top) top = e.popularityScore; });
+    return left
+      .filter(function (e) { return e.popularityScore >= top - MASTER_TIE_MARGIN; })
+      .map(function (e) { return e.id; })
+      .sort(function (a, b) { return a - b; }); // a fixed order, so a seed always lands the same
   }
 
   function pickWeightedKind() {
@@ -353,17 +417,27 @@
   // pool: array of { id, popularityScore } for every Pokemon that satisfies
   // the current question. Returns a Map of id -> tier def, rebalanced
   // relative only to this pool.
-  function assignPoolTiers(pool) {
+  // forcePoke (optional): Set of ids that are Poké Balls regardless of rank.
+  // masterId (optional): the Master Ball answer, whatever its rank; the rest
+  // are ranked below it.
+  function assignPoolTiers(pool, forcePoke, masterId) {
     var sorted = pool.slice().sort(function (a, b) { return b.popularityScore - a.popularityScore; });
     var n = sorted.length;
     var masterCount = MASTER_BALL_COUNT;
+    var locked = masterId != null && sorted.some(function (e) { return e.id === masterId; });
+    if (locked) {
+      sorted = sorted.filter(function (e) { return e.id === masterId; })
+        .concat(sorted.filter(function (e) { return e.id !== masterId; }));
+      forcePoke = forcePoke && new Set(Array.from(forcePoke).filter(function (id) { return id !== masterId; }));
+    }
 
     var byId = new Map();
     sorted.forEach(function (entry, index) {
       var rank = index + 1; // 1 = most obscure
       var rarityFraction = rank / n;
       var key;
-      if (rank <= masterCount) key = "master";
+      if (forcePoke && forcePoke.has(entry.id)) key = "poke";
+      else if (rank <= masterCount) key = "master";
       else if (rarityFraction <= CUMULATIVE_CEILING.ultra) key = "ultra";
       else if (rarityFraction <= CUMULATIVE_CEILING.great) key = "great";
       else if (rarityFraction <= CUMULATIVE_CEILING.premier) key = "premier";
@@ -375,8 +449,12 @@
 
   // Blends today's player picks ({ pokemonId: count }) into a question's
   // pool. The most-picked answer counts as fully popular (0), an unpicked one
-  // as fully obscure (1). runs: runs finished today. Without picks, or with
-  // fewer than PLAYER_MIN_RUNS runs, the pool is returned unchanged.
+  // as fully obscure (1), and the rest by the square root of their picks
+  // against the most-picked's, so one runaway favourite (30 picks) doesn't
+  // make a 5-pick answer look obscure (crowd: the crowdPicks rule is on;
+  // before it, the rest were a straight share of the most-picked's). runs:
+  // runs finished today. Without picks, or with fewer than PLAYER_MIN_RUNS
+  // runs, the pool is returned unchanged.
   function playerWeight(runs) {
     if (!runs || runs < PLAYER_MIN_RUNS) return 0;
     return PLAYER_WEIGHT_MAX * runs / (runs + PLAYER_WEIGHT_HALFWAY);
@@ -397,7 +475,7 @@
     return share * rate[0] + (1 - share) * score;
   }
 
-  function blendPicks(pool, picks, runs) {
+  function blendPicks(pool, picks, runs, crowd) {
     var w = playerWeight(runs);
     if (!picks || !w) return pool;
     var total = 0, most = 0;
@@ -408,9 +486,24 @@
     });
     if (!total) return pool;
     return pool.map(function (e) {
-      var obscurity = 1 - (picks[e.id] || 0) / most;
+      var share = (picks[e.id] || 0) / most;
+      var obscurity = 1 - (crowd ? Math.sqrt(share) : share);
       return { id: e.id, popularityScore: w * obscurity + (1 - w) * e.popularityScore };
     });
+  }
+
+  // Ids picked by at least COMMON_PICK_SHARE of a question's answers today,
+  // once COMMON_PICK_MIN_RUNS runs are in; otherwise null.
+  function commonPicks(pool, picks, runs) {
+    if (!picks || !runs || runs < COMMON_PICK_MIN_RUNS) return null;
+    var total = 0;
+    pool.forEach(function (e) { total += picks[e.id] || 0; });
+    if (!total) return null;
+    var common = new Set();
+    pool.forEach(function (e) {
+      if ((picks[e.id] || 0) >= COMMON_PICK_SHARE * total) common.add(e.id);
+    });
+    return common;
   }
 
   function QwillionQuiz(dataset) {
@@ -440,6 +533,7 @@
     this._buildTypeIndex();
     this._buildStageIndex();
     this.current = null;
+    this.rulesDate = null; // see startRun
     this.allTime = null;
   }
 
@@ -1316,7 +1410,12 @@
   // it has, how those split across ball tiers, and sample answers from the
   // common and rare ends.
   QwillionQuiz.prototype.previewQuestion = function (spec) {
-    var state = this._toQuestionState(this.buildQuestion(spec));
+    var generated = this.buildQuestion(spec);
+    var master = null;
+    if (this._lockedMasterOn() && generated.poolIds.length) {
+      master = generated.poolIds.indexOf(Number(spec.master)) !== -1 ? Number(spec.master) : this._chooseMaster(generated);
+    }
+    var state = this._toQuestionState(generated, null, null, master);
     var byTier = {};
     TIER_DEFS.forEach(function (t) { byTier[t.key] = []; });
     var popularity = this.popularity;
@@ -1334,14 +1433,55 @@
     this.allTime = allTime && typeof allTime === "object" ? allTime : null;
   };
 
-  QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs) {
+  // [{ id, popularityScore }] for poolIds: the three lists with all-time
+  // picks blended in (today's picks not yet).
+  QwillionQuiz.prototype._scorePool = function (poolIds) {
     var popularity = this.popularity;
     var allTime = this.allTime;
-    var pool = generated.poolIds.map(function (id) {
+    return poolIds.map(function (id) {
       var score = popularity.get(id);
       score = score === undefined ? UNRANKED_POPULARITY : score;
       return { id: id, popularityScore: blendAllTime(id, score, allTime) };
     });
+  };
+
+  QwillionQuiz.prototype._lockedMasterOn = function () {
+    return ruleOn("lockedMaster", this.rulesDate || releaseToday());
+  };
+
+  // A Master Ball answer for a built question, at random among the most
+  // obscure answers and their near-ties (see MASTER_TIE_MARGIN), leaving out
+  // taken (a Set or array of ids already used by other questions). rand: a
+  // 0-1 random source (default Math.random). Returns an id, or null for an
+  // empty pool.
+  QwillionQuiz.prototype._chooseMaster = function (generated, taken, rand) {
+    if (!generated.poolIds.length) return null;
+    var ids = masterCandidates(this._scorePool(generated.poolIds), taken instanceof Set ? taken : new Set(taken || []));
+    return ids[Math.floor((rand || Math.random)() * ids.length)];
+  };
+
+  // For the builder: a fresh Master Ball answer for spec, not one of taken
+  // (the other questions' masters). Returns an id or null.
+  QwillionQuiz.prototype.pickMaster = function (spec, taken) {
+    return this._chooseMaster(this.buildQuestion(spec), taken);
+  };
+
+  // The Master Ball answer a question in a run uses: the one its spec
+  // stores if it's still a valid answer, else one from seed (a string; a
+  // daily's date and question number) or, without a seed, at random.
+  QwillionQuiz.prototype._runMaster = function (generated, spec, taken, seed) {
+    var stored = spec && Number(spec.master);
+    if (stored && generated.poolIds.indexOf(stored) !== -1 && !taken.has(stored)) return stored;
+    return this._chooseMaster(generated, taken, seed ? seededRandom(seed) : null);
+  };
+
+  // master (optional): the locked Master Ball answer; see MASTER_TIE_MARGIN.
+  // Without it (and the lockedMaster rule on), one is picked at random.
+  QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs, master) {
+    var crowd = ruleOn("crowdPicks", this.rulesDate || releaseToday());
+    var pool = this._scorePool(generated.poolIds);
+    if (master == null && this._lockedMasterOn()) master = this._chooseMaster(generated);
+    var blended = blendPicks(pool, picks, runs, crowd);
     return {
       kind: generated.kind,
       text: generated.text,
@@ -1349,7 +1489,8 @@
       checker: generated.checker,
       detail: generated.detail,
       wrongMessage: generated.wrongMessage,
-      tierByPokemonId: assignPoolTiers(blendPicks(pool, picks, runs)),
+      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs) : null, master),
+      scored: blended,
       poolSize: pool.length
     };
   };
@@ -1411,14 +1552,22 @@
   // game. Without it, each question is picked at random.
   // picks (optional): per question, how often players gave each answer today.
   // runs (optional): runs finished today; picks count only from 10 runs up.
-  QwillionQuiz.prototype.startRun = function (length, specs, picks, runs) {
+  // date (optional): the daily's date, which decides the rules it's scored
+  // by (see RULES_FROM); without it, today's.
+  QwillionQuiz.prototype.startRun = function (length, specs, picks, runs, date) {
+    this.rulesDate = date || null;
     if (specs) length = specs.length;
     length = length || 6;
     var usedIds = new Set();
     var questions = [];
+    var locked = this._lockedMasterOn();
+    var masters = new Set(); // no two questions share a Master Ball answer
     for (var i = 0; i < length; i++) {
       if (specs) {
-        questions.push(this._toQuestionState(this.buildQuestion(specs[i]), picks && picks[i], runs));
+        var built = this.buildQuestion(specs[i]);
+        var master = locked ? this._runMaster(built, specs[i], masters, date ? "master:" + date + ":" + i : null) : null;
+        if (master != null) masters.add(master);
+        questions.push(this._toQuestionState(built, picks && picks[i], runs, master));
         continue;
       }
       var attempts = 0;
@@ -1433,7 +1582,9 @@
         generated.poolIds.every(function (id) { return usedIds.has(id); }) &&
         attempts < 30
       );
-      questions.push(this._toQuestionState(generated));
+      var randomMaster = locked ? this._chooseMaster(generated, masters) : null;
+      if (randomMaster != null) masters.add(randomMaster);
+      questions.push(this._toQuestionState(generated, null, null, randomMaster));
     }
 
     this.run = {
@@ -1540,6 +1691,24 @@
     return caught;
   };
 
+  // For the answers on the end screen: question index (0-based) of the run
+  // just played. Returns { text, poolSize, popular: ids most popular first
+  // (as scored for this run), tierOf(id): tier def or null if not an answer,
+  // missMessage(pokemon) }.
+  QwillionQuiz.prototype.runAnswers = function (index) {
+    if (!this.run || !this.run.questions[index]) return null;
+    var state = this.run.questions[index];
+    return {
+      text: state.text,
+      poolSize: state.poolSize,
+      popular: state.scored.slice()
+        .sort(function (a, b) { return a.popularityScore - b.popularityScore || a.id - b.id; })
+        .map(function (e) { return e.id; }),
+      tierOf: function (id) { return state.tierByPokemonId.get(id) || null; },
+      missMessage: function (pokemon) { return state.wrongMessage(pokemon).replace(/\s*Try again\.?$/, ""); }
+    };
+  };
+
   QwillionQuiz.prototype.getRunScore = function () {
     return this.run ? this.run.score : 0;
   };
@@ -1550,6 +1719,9 @@
 
   // Ball tiers in rarity order (common -> rarest), for the UI's ball key.
   QwillionQuiz.TIERS = TIER_DEFS;
+  QwillionQuiz.spriteUrl = spriteUrl;
+  // Whether a rule in RULES_FROM is on for a daily's date (default: today).
+  QwillionQuiz.ruleOn = function (rule, date) { return ruleOn(rule, date || releaseToday()); };
 
   // Gym badges earned from a run's total points (max 600). Each step is a
   // little bigger than the last (35 -> 80 pts), topping out at 450. Tuned

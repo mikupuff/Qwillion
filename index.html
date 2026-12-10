@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/styles.css?v=30" />
+<link rel="stylesheet" href="css/styles.css?v=31" />
 </head>
 <body>
 
@@ -61,6 +61,19 @@
           <p class="team-score-sub"><span id="teamScoreValue">0</span> pts &middot; <span id="teamScoreDepth">0 steps</span></p>
           <p class="team-score-next" id="teamScoreNext"></p>
         </div>
+        <section class="quiz-card run-answers" id="runAnswers" hidden aria-labelledby="runAnswersTitle">
+          <p class="quiz-kicker" id="runAnswersTitle">The answers</p>
+          <div class="answers-tabs" id="answersTabs" role="tablist" aria-label="Question"></div>
+          <h3 class="answers-question" id="answersQuestion"></h3>
+          <p class="answers-sub" id="answersSub"></p>
+          <ol class="answers-top" id="answersTop"></ol>
+          <form class="quiz-form answers-search" id="answersSearch" autocomplete="off">
+            <input type="text" id="answersInput" class="quiz-input" list="answersNames" placeholder="Check any Pok&eacute;mon&hellip;" aria-label="Pokémon to check" />
+            <button type="submit" class="quiz-submit">Check</button>
+          </form>
+          <datalist id="answersNames"></datalist>
+          <div class="answers-result" id="answersResult" aria-live="polite"></div>
+        </section>
         <p class="next-dive" id="nextDive" hidden></p>
         <button type="button" class="quiz-next" id="playAgainBtn">New team &#8635;</button>
       </section>
@@ -138,7 +151,7 @@
   </div>
 </dialog>
 
-<script src="js/config.js?v=2"></script>
+<script src="js/config.js?v=3"></script>
 <script src="js/route-bg.js?v=7"></script>
 <script src="data/pokemon-stats.js?v=2"></script>
 <script src="data/popularity-survey-2019.js"></script>
@@ -147,13 +160,13 @@
 <script src="data/pokemon-extra.js?v=2"></script>
 <script src="data/pokemon-lists.js?v=3"></script>
 <script src="data/pokemon-moves.js?v=1"></script>
-<script src="js/quiz.js?v=25"></script>
+<script src="js/quiz.js?v=27"></script>
 <script src="js/catch-anim.js?v=8"></script>
 <script src="js/catch-screen.js?v=3"></script>
-<script src="js/run-quiz-ui.js?v=32"></script>
+<script src="js/run-quiz-ui.js?v=34"></script>
 <script src="js/skins.js?v=4"></script>
-<script src="data/updates.js?v=8"></script>
-<script src="js/updates.js?v=1"></script>
+<script src="data/updates.js?v=9"></script>
+<script src="js/updates.js?v=2"></script>
 <script src="js/app.js?v=14"></script>
 </body>
 </html>

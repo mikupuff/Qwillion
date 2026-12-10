@@ -55,7 +55,7 @@ hr.rule {
 
 /* ---------- Fixed corner controls ---------- */
 
-.menu-trigger, .settings-trigger {
+.menu-trigger {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
   width: 44px;
@@ -70,10 +70,9 @@ hr.rule {
   z-index: 40;
 }
 .menu-trigger { left: max(10px, env(safe-area-inset-left)); }
-.settings-trigger { right: max(10px, env(safe-area-inset-right)); }
-.menu-trigger svg, .settings-trigger svg { width: 18px; height: 18px; }
-.menu-trigger:hover, .settings-trigger:hover,
-.menu-trigger:focus-visible, .settings-trigger:focus-visible {
+.menu-trigger svg { width: 18px; height: 18px; }
+.menu-trigger:hover,
+.menu-trigger:focus-visible {
   color: var(--color-lumen-cyan);
   outline: 2px solid var(--color-lumen-cyan);
   outline-offset: 2px;
@@ -1112,8 +1111,8 @@ dialog::backdrop { background: #04101fc2; }
 .pref-list { display: flex; flex-direction: column; margin-top: 4px; }
 
 /* Fish skins (js/skins.js) */
-.pref.pref-skins { flex-direction: column; align-items: stretch; gap: 12px; }
-.pref-skins .pref-desc { max-width: none; }
+.partner-desc { max-width: none; margin: 0 0 14px; }
+.nav-fish { width: 32px; height: 32px; image-rendering: pixelated; margin: -4px 0; }
 .skin-picker {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
@@ -1299,10 +1298,9 @@ body[data-contrast="high"] {
 .catch-stage.is-static.is-missed .catch-ball { opacity: 0; }
 
 /* ---------- Full-screen catch (js/catch-screen.js) ---------- */
-.page, .menu-trigger, .settings-trigger { transition: opacity 0.22s ease-out; }
+.page, .menu-trigger { transition: opacity 0.22s ease-out; }
 body.is-catch-screen .page,
-body.is-catch-screen .menu-trigger,
-body.is-catch-screen .settings-trigger { opacity: 0; pointer-events: none; }
+body.is-catch-screen .menu-trigger { opacity: 0; pointer-events: none; }
 
 .catch-screen {
   position: fixed;

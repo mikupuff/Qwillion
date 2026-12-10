@@ -1,5 +1,6 @@
 // Partner skins: which Pokémon walks the route with you. It shows beside the QWILLION
-// heading and as the tab icon, and is picked in Settings.
+// heading, on the menu's Partner entry and as the tab icon, and is picked
+// in the Partner dialog (opened from the menu).
 // Skins will unlock with a daily streak (each skin's `streak` is the days
 // needed); until that's built, LOCKS_ON is false and every skin is open.
 (function () {
@@ -54,6 +55,8 @@
     var url = spriteUrl(skin);
     var logo = document.getElementById("heroFish");
     if (logo) { logo.src = url; logo.title = skin.name; }
+    var navFish = document.getElementById("navPartnerFish");
+    if (navFish) navFish.src = url;
     var icon = document.querySelector('link[rel="icon"]');
     if (icon) icon.href = url;
     var picker = document.getElementById("skinPicker");

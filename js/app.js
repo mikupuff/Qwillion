@@ -14,16 +14,32 @@
   }
 
   wireDialog("menuTrigger", "menuDialog", "menuClose");
-  wireDialog("settingsTrigger", "settingsDialog", "settingsClose");
 
-  // "Daily route" is the only view so far: picking it just closes the menu.
+  // Menu entries. "Daily route" is the only view so far, so it just closes
+  // the menu; Partner and Settings swap the menu for their dialog.
   (function () {
-    var navMainView = document.getElementById("navMainView");
     var menuDialog = document.getElementById("menuDialog");
-    if (!navMainView) return;
-    navMainView.addEventListener("click", function (e) {
-      e.preventDefault();
-      if (menuDialog) menuDialog.close();
+    function navTo(navId, dialogId) {
+      var nav = document.getElementById(navId);
+      if (!nav) return;
+      nav.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (menuDialog) menuDialog.close();
+        var target = dialogId && document.getElementById(dialogId);
+        if (target) target.showModal();
+      });
+    }
+    navTo("navMainView", null);
+    navTo("navPartner", "partnerDialog");
+    navTo("navSettings", "settingsDialog");
+
+    // Close button and backdrop click for the dialogs opened from the menu.
+    [["partnerDialog", "partnerClose"], ["settingsDialog", "settingsClose"]].forEach(function (ids) {
+      var dialog = document.getElementById(ids[0]);
+      var close = document.getElementById(ids[1]);
+      if (!dialog || !close) return;
+      close.addEventListener("click", function () { dialog.close(); });
+      dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
     });
   })();
 

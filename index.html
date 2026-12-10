@@ -9,16 +9,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/styles.css?v=28" />
+<link rel="stylesheet" href="css/styles.css?v=30" />
 </head>
 <body>
 
 <button class="menu-trigger" id="menuTrigger" aria-label="Open menu">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-</button>
-
-<button class="settings-trigger" id="settingsTrigger" aria-label="Open settings">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
 </button>
 
 <main class="page">
@@ -85,14 +81,8 @@
     <hr class="rule" />
     <nav class="menu-nav">
       <a href="#" id="navMainView" aria-current="page"><span class="symbol">&#9679;</span>Daily route</a>
-      <a href="#"><span class="symbol">&#8734;</span>Unlimited</a>
-      <a href="#"><span class="symbol">&#127778;</span>Puffer Party</a>
-      <a href="#"><span class="symbol">&#8635;</span>Archive</a>
-      <a href="#"><span class="symbol">&#128230;</span>Themed packs</a>
-      <a href="#"><span class="symbol">&#128100;</span>My Qwillion</a>
-      <a href="#"><span class="symbol">&#128101;</span>Friends</a>
-      <a href="#"><span class="symbol">&#9881;</span>Settings</a>
-      <a href="#"><span class="symbol">?</span>FAQ</a>
+      <a href="#" id="navPartner" class="nav-partner"><img id="navPartnerFish" class="nav-fish" src="assets/qwilfish.png" alt="" />Partner</a>
+      <a href="#" id="navSettings"><span class="symbol">&#9881;</span>Settings</a>
       <a href="#" id="navUpdates" class="nav-updates"><span class="symbol">&#9998;</span>Updates<span class="nav-dot" id="updatesDot" hidden aria-label="new"></span></a>
     </nav>
     <p class="menu-footer">Qwillion is a fan-made, non-commercial project. Pok&eacute;mon data via PokeAPI. Catch rarity is estimated from Bulbapedia's 2026 most/least-visited article rankings, Google Trends search interest (via poke-trends.com, generation-bias corrected), and a 2019 favorite-Pok&eacute;mon survey. Badge sprites from the Pok&eacute;mon HeartGold/SoulSilver badge case, ripped by Kyo Wolf (The Spriters Resource). New Bark Town and Route 29 maps from Pok&eacute;mon HeartGold/SoulSilver, via the Bulbagarden Archives. Not affiliated with Nintendo, Game Freak, or The Pok&eacute;mon Company.</p>
@@ -120,14 +110,17 @@
         </span>
         <span class="toggle"><input type="checkbox" id="highContrastToggle" /><span class="track"><span class="thumb"></span></span></span>
       </label>
-      <div class="pref pref-skins">
-        <span class="pref-copy">
-          <span class="pref-label" id="skinLabel">Your partner</span>
-          <span class="pref-desc">Walking with <span id="skinCurrent">Qwilfish</span>. Partners will unlock with daily streaks &mdash; for now they're all yours.</span>
-        </span>
-        <div class="skin-picker" id="skinPicker" role="radiogroup" aria-labelledby="skinLabel"></div>
-      </div>
     </div>
+  </div>
+</dialog>
+
+<dialog id="partnerDialog" class="settings-dialog" aria-labelledby="partnerTitle">
+  <div class="settings-panel">
+    <button class="dialog-close" id="partnerClose" aria-label="Close partner">&times;</button>
+    <h2 id="partnerTitle">Partner</h2>
+    <hr class="rule" />
+    <p class="pref-desc partner-desc">Walking with <span id="skinCurrent">Qwilfish</span>. Partners will unlock with daily streaks &mdash; for now they're all yours.</p>
+    <div class="skin-picker" id="skinPicker" role="radiogroup" aria-labelledby="partnerTitle"></div>
   </div>
 </dialog>
 
@@ -157,10 +150,10 @@
 <script src="js/quiz.js?v=25"></script>
 <script src="js/catch-anim.js?v=8"></script>
 <script src="js/catch-screen.js?v=3"></script>
-<script src="js/run-quiz-ui.js?v=31"></script>
-<script src="js/skins.js?v=3"></script>
-<script src="data/updates.js?v=7"></script>
+<script src="js/run-quiz-ui.js?v=32"></script>
+<script src="js/skins.js?v=4"></script>
+<script src="data/updates.js?v=8"></script>
 <script src="js/updates.js?v=1"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>

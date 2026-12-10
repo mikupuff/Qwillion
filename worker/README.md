@@ -14,9 +14,18 @@ node builder/server.mjs        # from the repo root; first run creates builder/c
 ```
 
 Put the live API URL and the live dev password in `builder/config.json` (gitignored), start it
-again, and open http://127.0.0.1:8790. The date defaults to tomorrow. Press **Publish daily**:
+again, and open http://127.0.0.1:8790/builder/. The date defaults to tomorrow. Press **Publish daily**:
 it's stored right away and unlocks at midnight. The password stays in that file and the builder
 server; the page never sees it.
+
+### From your phone
+
+The Worker serves the same builder at `https://qwillion-api.qwillion-api.workers.dev/builder/`.
+Type the dev password to unlock it; the login lasts 12 hours, for that browser tab only. Logins
+are rate-limited, but this page is on the open web, so keep the dev password long and random
+(`npx wrangler secret put DEV_PASSWORD` to change it; that also logs every builder out).
+Its files are listed in `../.assetsignore`, which keeps `builder/config.json` and
+`builder/server.mjs` from being served, and `../_headers` stops it being framed or indexed.
 
 To try things without touching the live site: run the Worker locally (below), then
 `node builder/server.mjs --local`, which publishes to http://localhost:8787 with the password

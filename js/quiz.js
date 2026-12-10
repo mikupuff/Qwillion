@@ -243,7 +243,8 @@
   var RULES_FROM = {
     crowdPicks: "2026-12-10", // COMMON_PICK_* above, and the square-root curve in blendPicks
     lockedMaster: "2026-12-10", // the Master Ball is chosen once, when the question is made (see pickMaster)
-    answersReveal: "2026-12-10" // the answers on the end screen (js/run-quiz-ui.js)
+    answersReveal: "2026-12-10", // the answers on the end screen (js/run-quiz-ui.js)
+    shareCard: "2026-12-10" // the Share button on the end screen (js/share.js); not gameplay, just launched with it
   };
 
   function ruleOn(rule, date) {

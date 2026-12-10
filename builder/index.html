@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+<!-- Served at /builder/ (by builder/server.mjs and by the Worker); the site's
+     css/, js/, data/ and assets/ are at the root. -->
+<base href="/" />
 <title>QWILLION — daily builder</title>
 <link rel="icon" href="assets/qwilfish.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -20,6 +25,15 @@
 
   <section class="stage">
     <p class="dev-note dev-target" id="builderTarget" role="status">Connecting to the API&hellip;</p>
+
+    <form class="quiz-card dev-login" id="builderLogin" hidden autocomplete="on">
+      <label class="dev-field">
+        <span class="dev-label">Dev password</span>
+        <input type="password" id="builderPassword" class="quiz-input dev-input" autocomplete="current-password" required />
+      </label>
+      <button type="submit" class="quiz-submit" id="builderUnlock">Unlock</button>
+      <p class="dev-note" id="builderLoginStatus" role="status" aria-live="polite"></p>
+    </form>
 
     <div class="dev-tabs" role="tablist">
       <button type="button" role="tab" class="dev-tab" id="devTabBuilder" aria-selected="true">Daily builder</button>
@@ -96,7 +110,7 @@
 <script src="data/pokemon-moves.js?v=1"></script>
 <script src="js/quiz.js"></script>
 <script src="js/catch-anim.js"></script>
-<script src="practice.js"></script>
-<script src="builder.js"></script>
+<script src="builder/practice.js"></script>
+<script src="builder/builder.js"></script>
 </body>
 </html>

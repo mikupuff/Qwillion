@@ -1,10 +1,14 @@
 (function () {
   "use strict";
 
-  // The daily builder page, served by builder/server.mjs on your own
-  // computer. That server holds the dev password and forwards these /api/
-  // calls to the Qwillion API, which keeps each daily hidden until midnight
-  // on its date (in the API's release timezone).
+  // The daily builder page, at /builder/. Two ways it can be served:
+  // - by builder/server.mjs on your own computer, which holds the dev
+  //   password and forwards these /api/ calls to the Qwillion API;
+  // - by the Worker itself (e.g. from a phone), where you unlock it with the
+  //   dev password and the page calls the API directly with a dev token,
+  //   kept for this tab only (sessionStorage) until it expires.
+  // Either way the API keeps each daily hidden until midnight on its date
+  // (in the API's release timezone).
 
   var GAME_LENGTH = 6;
   var SMALL_POOL = 15;
@@ -101,7 +105,7 @@
     for (var i = 0; i < GAME_LENGTH; i++) specs.push(quiz.randomSpec());
     rollAllMasters();
     renderAllSlots();
-    api("GET", "/api/builder/status").then(function (st) {
+    connect().then(function (st) {
       targetEl.textContent = "Publishing to " + st.api + (st.target === "live" ? " (the live site)" : " (local test API)");
       targetEl.classList.toggle("dev-warn", st.target === "live");
       return refreshScheduled();
@@ -491,19 +495,101 @@
   }
   dateEl.addEventListener("change", onDateChange);
 
-  function api(method, url, body) {
+  // ---------- Talking to the API ----------
+
+  var direct = false;   // true when the Worker serves this page (no builder server)
+  var TOKEN_KEY = "qwillion:builderToken";
+  var loginForm = $("builderLogin");
+  var passwordEl = $("builderPassword");
+  var loginStatus = $("builderLoginStatus");
+
+  function savedToken() {
+    try {
+      var t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || "null");
+      return t && Date.parse(t.expiresAt) - 60000 > Date.now() ? t.token : null;
+    } catch (e) { return null; }
+  }
+  function forgetToken() {
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+  }
+
+  // Resolves once there's a dev token: the saved one, or after you type the
+  // password. Every call waiting on a login shares the same one.
+  var unlocking = null;
+  function unlock() {
+    if (savedToken()) return Promise.resolve();
+    if (unlocking) return unlocking;
+    unlocking = new Promise(function (resolve) {
+      var before = targetEl.textContent;
+      loginForm.hidden = false;
+      targetEl.textContent = "Locked. Type the dev password to publish.";
+      passwordEl.focus();
+      loginForm.onsubmit = function (e) {
+        e.preventDefault();
+        loginStatus.textContent = "Checking…";
+        send("POST", "/api/dev/login", { password: passwordEl.value }, null).then(function (b) {
+          try { sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ token: b.token, expiresAt: b.expiresAt })); } catch (e2) { /* ignore */ }
+          passwordEl.value = "";
+          loginStatus.textContent = "";
+          loginForm.hidden = true;
+          loginForm.onsubmit = null;
+          targetEl.textContent = before;
+          unlocking = null;
+          resolve();
+        }, function (err) {
+          loginStatus.textContent = err.message;
+          passwordEl.select();
+        });
+      };
+    });
+    return unlocking;
+  }
+
+  // Which API this page publishes to: the builder server says; without one,
+  // it's the Worker serving this page.
+  function connect() {
+    return api("GET", "/api/builder/status").catch(function (err) {
+      if (err.status !== 404) throw err;
+      direct = true;
+      return unlock().then(function () {
+        var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+        return { api: location.origin, target: local ? "local" : "live" };
+      });
+    });
+  }
+
+  function send(method, url, body, token) {
+    var headers = { "Content-Type": "application/json", "X-Qwillion-Builder": "1" };
+    if (token) headers.Authorization = "Bearer " + token;
     return fetch(url, {
       cache: "no-store",
       method: method,
-      headers: { "Content-Type": "application/json", "X-Qwillion-Builder": "1" },
+      headers: headers,
       body: body ? JSON.stringify(body) : undefined
     }).catch(function () {
-      throw new Error("The builder server isn't running. Start it with: node builder/server.mjs");
+      throw new Error(direct ? "Can't reach the API. Check your connection."
+        : "The builder server isn't running. Start it with: node builder/server.mjs");
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (b) {
-        if (!res.ok) throw new Error(b.error || "HTTP " + res.status);
+        if (!res.ok) {
+          var err = new Error(b.error || "HTTP " + res.status);
+          err.status = res.status;
+          throw err;
+        }
         return b;
       });
+    });
+  }
+
+  function api(method, url, body) {
+    if (!direct) return send(method, url, body, null);
+    return unlock().then(function () {
+      return send(method, url, body, savedToken());
+    }).catch(function (err) {
+      if (err.status !== 401) throw err;
+      // The session ran out (or the password changed): unlock again, then retry once.
+      forgetToken();
+      return unlock().then(function () { return send(method, url, body, savedToken()); });
     });
   }
 

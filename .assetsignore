@@ -4,7 +4,12 @@
 .assetsignore
 .gitignore
 worker
-builder
+# The builder page is served at /builder/ (unlocked with the dev password);
+# its server, config (holds the password) and data scripts are not.
+builder/*
+!builder/index.html
+!builder/builder.js
+!builder/practice.js
 data/daily
 __pycache__
 QwillionNotes.txt

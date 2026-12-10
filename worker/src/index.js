@@ -20,15 +20,17 @@
 // date in RELEASE_TZ (wrangler.toml), so each daily goes live for everyone at
 // once, at midnight there, and can't be played (or peeked at) before then.
 //
-// Dev tokens are only used by the local builder (builder/server.mjs), which
-// logs in server-to-server; browsers on other sites can't send them (CORS
-// doesn't allow the Authorization header).
+// Dev tokens are used by the builder: the local one (builder/server.mjs) logs
+// in server-to-server, and the copy this Worker serves at /builder/ logs in
+// from the browser with the dev password and calls the API from the same
+// origin. Browsers on other sites can't send them (CORS doesn't allow the
+// Authorization header).
 //
 // Dev tokens are stateless: "<expiry ms>.<HMAC-SHA256 of expiry>", keyed off
 // DEV_PASSWORD, so changing the password logs everyone out.
 //
 // Abuse limits: POSTs must be JSON and, from a browser, come from an allowed
-// origin (so other sites can't make their visitors post). Answers and logins
+// origin or this Worker's own (so other sites can't make their visitors post). Answers and logins
 // are rate-limited per network (an IPv4 address, or an IPv6 /64). Network
 // addresses are only ever stored as an HMAC keyed by the IP_SALT secret.
 // Per-day pick counts are kept as running totals, so reading them costs the
@@ -98,7 +100,9 @@ async function route(request, env, url) {
       return json(415, { error: "Send JSON." });
     }
     const origin = request.headers.get("Origin");
-    if (origin && !allowedOrigins(env).includes(origin)) return json(403, { error: "Origin not allowed." });
+    if (origin && origin !== url.origin && !allowedOrigins(env).includes(origin)) {
+      return json(403, { error: "Origin not allowed." });
+    }
   }
 
   if (path === "/api/dev/login" && method === "POST") return login(request, env);

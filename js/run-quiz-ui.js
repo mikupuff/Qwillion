@@ -23,6 +23,8 @@
   var playAgainBtn = document.getElementById("playAgainBtn");
 
   var nextDiveEl = document.getElementById("nextDive");
+  var shareBtn = document.getElementById("shareBtn");
+  var shareInfo = null; // the finished team, for the Share button
 
   var answersEl = document.getElementById("runAnswers");
   var answersTabs = document.getElementById("answersTabs");
@@ -624,14 +626,24 @@
       }, startAt + REVEAL_SHAKE_MS);
     });
     later(function () { showScore(score); }, team.length * REVEAL_STAGGER_MS + 200);
+    shareInfo = { team: team, score: score, date: dailyDate };
+    shareBtn.hidden = true;
+    if (window.QwillionShare && window.QwillionQuiz.ruleOn("shareCard", dailyDate)) {
+      later(function () { shareBtn.hidden = false; }, team.length * REVEAL_STAGGER_MS + 600);
+    }
     later(showAnswers, team.length * REVEAL_STAGGER_MS + 600);
   }
+
+  shareBtn.addEventListener("click", function () {
+    if (shareInfo && window.QwillionShare) window.QwillionShare.open(shareInfo);
+  });
 
   // Only shown in a random route (no daily available).
   playAgainBtn.addEventListener("click", function () {
     clearRevealTimers();
     teamReveal.hidden = true;
     answersEl.hidden = true;
+    shareBtn.hidden = true;
     card.hidden = false;
     startNewRun(null);
   });

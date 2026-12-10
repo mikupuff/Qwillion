@@ -900,6 +900,31 @@ dialog::backdrop { background: #04101fc2; }
 .menu-dialog, .settings-dialog {
   width: min(430px, 100vw - 36px);
 }
+.share-dialog { width: min(680px, 100vw - 36px); }
+
+/* ---------- Share card ---------- */
+.share-btn { margin: 0 auto 26px; }
+.share-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 675;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 2px var(--color-abyss), 0 0 0 4px var(--hairline);
+}
+.share-status {
+  color: var(--color-drift);
+  font-size: 17px;
+  min-height: 22px;
+  margin: 14px 0 4px;
+}
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.share-actions .quiz-next { margin-top: 10px; flex: 1 1 auto; }
+.share-actions .quiz-next:disabled { opacity: 0.5; cursor: progress; }
 
 .menu-panel, .settings-panel {
   background: var(--panel-bg);
@@ -1202,6 +1227,8 @@ body[data-contrast="high"] {
 
 .dev-note { color: var(--color-drift); font-size: 15px; margin: 8px 0 0; }
 .dev-warn { color: var(--color-sand); }
+.dev-login { margin: 0 0 22px; }
+.dev-login .quiz-submit { width: 100%; }
 .dev-error { color: var(--color-lumen-pink); }
 .dev-label {
   color: var(--color-drift);

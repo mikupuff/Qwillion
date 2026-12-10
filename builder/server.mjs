@@ -4,9 +4,12 @@
 //   node builder/server.mjs --local    publish to the local Worker (npm run dev
 //                                      in worker/, http://localhost:8787)
 //
-// Then open http://127.0.0.1:8790. Build tomorrow's game and press Publish:
+// Then open http://127.0.0.1:8790/builder/. Build tomorrow's game and press Publish:
 // it's sent to the API, which keeps it hidden until midnight in its release
 // timezone (RELEASE_TZ in worker/wrangler.toml).
+//
+// (The same page is also served by the Worker at <api>/builder/, where you
+// unlock it with the dev password instead: that's the way in from a phone.)
 //
 // The dev password never reaches the browser. This server logs in to the API
 // itself and forwards the builder's requests with the token. It only listens
@@ -119,14 +122,14 @@ const TYPES = {
 };
 
 // Exactly which files the page may load, listed once at startup: the
-// builder's own page and scripts, plus the repo's css/, js/, data/ and
+// builder's own page and scripts (under /builder/, as on the Worker), plus the repo's css/, js/, data/ and
 // assets/ folders (no dotfiles, no data/daily). A request is served only if
 // its path is one of these keys, so no path trick can reach anything else
 // (config.json, worker/.dev.vars, .git, ...).
 const FILES = new Map([
-  ["/", join(HERE, "index.html")],
-  ["/builder.js", join(HERE, "builder.js")],
-  ["/practice.js", join(HERE, "practice.js")],
+  ["/builder/", join(HERE, "index.html")],
+  ["/builder/builder.js", join(HERE, "builder.js")],
+  ["/builder/practice.js", join(HERE, "practice.js")],
 ]);
 function addDir(urlPrefix, dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -181,6 +184,10 @@ async function handle(req, res) {
 
   if (!path.startsWith("/api/")) {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed." });
+    if (path === "/" || path === "/builder") {
+      res.writeHead(302, { Location: "/builder/" });
+      return res.end();
+    }
     const file = FILES.get(path);
     return file ? serveFile(res, file) : sendJson(res, 404, { error: "Not found." });
   }
@@ -219,6 +226,6 @@ server.on("error", (err) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log("Qwillion builder: http://" + HOST + ":" + PORT);
+  console.log("Qwillion builder: http://" + HOST + ":" + PORT + "/builder/");
   console.log("Publishing to " + config.api + " (" + config.target + ")");
 });

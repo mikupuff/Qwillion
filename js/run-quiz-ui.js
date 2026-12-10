@@ -57,7 +57,7 @@
   function saveCatch(caught) {
     if (!dailyDate) return;
     var saved = loadSaved(dailyDate) || { catches: [] };
-    saved.catches.push({ id: caught.pokemon.id, tierKey: caught.tierKey, detail: caught.detail });
+    saved.catches.push({ id: caught.pokemon.id, tierKey: caught.tierKey, detail: caught.detail, firstCatch: caught.firstCatch || undefined });
     try { localStorage.setItem(savedKey(dailyDate), JSON.stringify(saved)); } catch (e) { /* storage unavailable */ }
   }
 
@@ -112,16 +112,25 @@
     return (pct < 1 ? "<1" : Math.round(pct)) + "% of players picked this";
   }
 
-  // Resolves to the line to show, or "" in a random route or if the API is down.
+  // Resolves to the API's { count, total } for this answer, or {} in a
+  // random route or if the API is down.
   function sendAnswer(caught, questionIndex) {
-    if (!dailyDate) return Promise.resolve("");
+    if (!dailyDate) return Promise.resolve({});
     return fetch((window.QWILLION_API || "") + "/api/answers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ date: dailyDate, question: questionIndex, pokemonId: caught.pokemon.id, player: getPlayerId() })
     }).then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (r) { return pickText(r.count, r.total); })
-      .catch(function () { return ""; });
+      .catch(function () { return {}; });
+  }
+
+  // How long a catch waits for the API before playing without it (a first
+  // catch can change the ball, so it's worth a short wait).
+  var ANSWER_WAIT_MS = 1500;
+  function sendAnswerQuickly(caught, questionIndex) {
+    var timedOut = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, ANSWER_WAIT_MS); });
+    var sent = sendAnswer(caught, questionIndex);
+    return Promise.race([sent, timedOut]).then(function (r) { return { now: r, later: sent }; });
   }
 
   // Latest percentages on the end screen, refreshed when you come back to
@@ -138,7 +147,7 @@
           var picks = game.picks[i] || {};
           var total = Object.keys(picks).reduce(function (sum, id) { return sum + picks[id]; }, 0);
           var el = teamGrid.children[i] && teamGrid.children[i].querySelector(".team-slot-picks");
-          if (el) el.textContent = pickText(picks[member.pokemon.id], total);
+          if (el) el.textContent = member.firstCatch ? "First catch!" : pickText(picks[member.pokemon.id], total);
         });
       })
       .catch(function () { /* keep what's shown */ });
@@ -428,7 +437,25 @@
     });
   }
 
+  // Sends the answer first (briefly): a first catch is labelled, and can
+  // become an Ultra Ball, before the catch plays.
   function renderCaught(caught, isLastQuestion, correctedFrom) {
+    inputEl.disabled = true;
+    submitBtn.disabled = true;
+    var questionIndex = quiz.run.index;
+    sendAnswerQuickly(caught, questionIndex).then(function (res) {
+      var r = res.now;
+      var picks = "";
+      if (r) {
+        var first = window.QwillionQuiz.firstCatch(r.count, r.total, dailyDate);
+        if (first.label) caught = quiz.markFirstCatch(first.ultra);
+        picks = first.label ? "First catch!" : pickText(r.count, r.total);
+      }
+      showCaught(caught, isLastQuestion, correctedFrom, picks, r ? null : res.later);
+    });
+  }
+
+  function showCaught(caught, isLastQuestion, correctedFrom, picksText, picksLater) {
     var corrected = { correctedFrom: correctedFrom };
     var teamIndex = quiz.run.team.length - 1;
     feedbackEl.setAttribute("data-state", "correct");
@@ -450,9 +477,10 @@
     var resultEl = feedbackEl.firstElementChild;
     if (window.QwillionFeatured) window.QwillionFeatured.show(caught.pokemon.id, resultEl.querySelector(".catch-dex"));
     saveCatch(caught);
-    sendAnswer(caught, quiz.run.index).then(function (text) {
-      resultEl.querySelector(".catch-picks").textContent = text;
-    });
+    var picksEl = resultEl.querySelector(".catch-picks");
+    picksEl.textContent = picksText;
+    // The API was slow: show the percentage when it comes (no first-catch bonus).
+    if (picksLater) picksLater.then(function (r) { picksEl.textContent = pickText(r.count, r.total); });
     playCatch(resultEl, {
       caught: true,
       name: caught.pokemon.name,

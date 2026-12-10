@@ -19,6 +19,14 @@
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
   {
+    version: "0.7.1",
+    date: "2026-12-10",
+    title: "Room for more trainers",
+    notes: [
+      { tag: "behind", text: "The server now does a fraction of the work for each player, so the daily keeps running smoothly as more of you play." }
+    ]
+  },
+  {
     version: "0.7.0",
     date: "2026-12-10",
     title: "The crowd decides",

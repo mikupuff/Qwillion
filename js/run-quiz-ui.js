@@ -530,7 +530,7 @@
     var el = document.getElementById("diveSub");
     if (!el) return;
     if (daily && finished) el.textContent = (daily.isToday ? "You've done today's route (" : "You've done the latest route (") + daily.date + "). Here's your team.";
-    else if (!daily) el.textContent = "Random route. Catch six Pokémon to build a team. No repeats.";
+    else if (!daily) el.textContent = "Catch six Pokémon to build a team. No repeats.";
     else if (daily.isToday) el.textContent = "Today's daily route (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
     else el.textContent = "Latest daily route (" + daily.date + "). Catch six Pokémon to build your team. No repeats.";
   }

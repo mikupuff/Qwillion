@@ -17,6 +17,16 @@
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
   {
+    version: "0.6.1",
+    date: "2026-12-09",
+    title: "A tidier menu",
+    notes: [
+      { tag: "tweak", text: "The menu now shows only what works: Daily route, Partner, Settings and Updates." },
+      { tag: "tweak", text: "Pick your partner from the new Partner page in the menu instead of Settings." },
+      { tag: "tweak", text: "Settings moved into the menu, so the button in the top right is gone." }
+    ]
+  },
+  {
     version: "0.6.0",
     date: "2026-12-09",
     title: "The daily route",

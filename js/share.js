@@ -1,6 +1,6 @@
 // Share your team: draws a card (team, score, badges) on a canvas, then lets
 // you copy it, download it, share it (where the device supports sharing
-// files), or post it on X. Every share carries a message and the game's link.
+// files), or post it on X (Twitter). Every share carries a message and the game's link.
 //
 // Used by js/run-quiz-ui.js: window.QwillionShare.open({ team, score, date }).
 (function () {
@@ -188,14 +188,14 @@
     }, function () { say("Couldn't make the image, sorry."); });
   });
 
-  // X can't take an image from a link, so copy it first: then it's one paste.
+  // X (Twitter) can't take an image from a link, so copy it first: then it's one paste.
   xBtn.addEventListener("click", function () {
     var url = "https://x.com/intent/post?text=" + encodeURIComponent(current.text) + "&url=" + encodeURIComponent(SITE_URL);
     var win = window.open(url, "_blank", "noopener");
     copyImage().then(function () {
       say("Image copied: paste it into your post to add it.");
     }, function () {
-      say(win === null ? "Your browser blocked the X window." : "Download the image to add it to your post.");
+      say(win === null ? "Your browser blocked the X (Twitter) window." : "Download the image to add it to your post.");
     });
   });
 

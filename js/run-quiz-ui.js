@@ -230,21 +230,11 @@
     renderAnswers();
   }
 
-  function renderAnswers() {
-    if (answersEl.hidden || !quiz.run) return;
-    var info = quiz.runAnswers(answerIndex);
-    if (!info) return;
-    answersTabs.querySelectorAll(".answers-tab").forEach(function (tab, i) {
-      tab.setAttribute("aria-selected", String(i === answerIndex));
-    });
-    var mine = quiz.run.team[answerIndex] ? quiz.run.team[answerIndex].pokemon.id : null;
-    var picks = answerPicks && answerPicks[answerIndex];
-    var total = picksTotal(picks);
-    var rows;
-    answersQuestion.textContent = info.text;
-    answersModes.querySelectorAll(".answers-tab").forEach(function (tab) {
-      tab.setAttribute("aria-selected", String(tab.dataset.mode === answerMode));
-    });
+  // Every valid answer to the question shown, in the order of the list
+  // being shown (Most common or Rarest), so any answer has its number.
+  // { ids, sub, pct(id) }.
+  function rankedAnswers(info, picks, total) {
+    var pct = function (id) { return total ? pctText(picks[id], total) : ""; };
     if (answerMode === "rare") {
       // Rarest by popularity score (player picks blended in), with the
       // Master Ball on top: the run is over, so it's no secret now.
@@ -252,34 +242,50 @@
       rare.sort(function (a, b) {
         return (info.tierOf(b).key === "master") - (info.tierOf(a).key === "master");
       });
-      answersSub.textContent = "Rarest answers · " + info.poolSize + " valid answers";
-      rows = rare.slice(0, ANSWERS_TOP).map(function (id, n) {
-        return answerRowHtml(id, n + 1, info.tierOf(id), total ? pctText(picks[id], total) : "", id === mine);
-      });
-    } else if (total) {
-      var ids = Object.keys(picks).map(Number).filter(function (id) { return info.tierOf(id); })
-        .sort(function (a, b) { return picks[b] - picks[a] || a - b; })
-        .slice(0, ANSWERS_TOP);
-      answersSub.textContent = "Most answered by players today · " + info.poolSize + " valid answers";
-      rows = ids.map(function (id, n) {
-        return answerRowHtml(id, n + 1, info.tierOf(id), pctText(picks[id], total), id === mine);
-      });
-    } else {
-      answersSub.textContent = "Most popular answers · " + info.poolSize + " valid answers";
-      rows = info.popular.slice(0, ANSWERS_TOP).map(function (id, n) {
-        return answerRowHtml(id, n + 1, info.tierOf(id), "", id === mine);
-      });
+      return { ids: rare, sub: "Rarest answers", pct: pct };
     }
-    answersTop.innerHTML = rows.join("");
-    if (answerModesOn()) searchAnswers(answersInput.value);
-    else if (answersInput.value.trim()) checkAnswer(answersInput.value);
+    if (total) {
+      var order = new Map(info.popular.map(function (id, i) { return [id, i]; }));
+      var byPicks = info.popular.slice().sort(function (a, b) {
+        return (picks[b] || 0) - (picks[a] || 0) || order.get(a) - order.get(b);
+      });
+      return { ids: byPicks, sub: "Most answered by players today", pct: pct, picked: function (id) { return !!picks[id]; } };
+    }
+    return { ids: info.popular.slice(), sub: "Most popular answers", pct: pct };
   }
 
-  // Live search as you type (answerModes rule): every valid answer to the
-  // question whose name (or any word of it) starts with what's typed, A to
-  // Z. Only when none does is the text looked up as a whole name (typos
-  // forgiven): a Pokemon that isn't an answer says why, and "Never heard of"
-  // is kept for text that isn't the start of any Pokemon's name.
+  function renderAnswers() {
+    if (answersEl.hidden || !quiz.run) return;
+    var info = quiz.runAnswers(answerIndex);
+    if (!info) return;
+    answersTabs.querySelectorAll(".answers-tab").forEach(function (tab, i) {
+      tab.setAttribute("aria-selected", String(i === answerIndex));
+    });
+    answersQuestion.textContent = info.text;
+    answersModes.querySelectorAll(".answers-tab").forEach(function (tab) {
+      tab.setAttribute("aria-selected", String(tab.dataset.mode === answerMode));
+    });
+    if (answerModesOn() && window.QwillionQuiz.normalizeName(answersInput.value)) { searchAnswers(answersInput.value); return; }
+    answersResult.innerHTML = "";
+    var mine = quiz.run.team[answerIndex] ? quiz.run.team[answerIndex].pokemon.id : null;
+    var picks = answerPicks && answerPicks[answerIndex];
+    var ranked = rankedAnswers(info, picks, picksTotal(picks));
+    answersSub.textContent = ranked.sub + " · " + info.poolSize + " valid answers";
+    var top = ranked.ids.slice(0, ANSWERS_TOP);
+    if (ranked.picked) top = top.filter(ranked.picked);
+    answersTop.innerHTML = top.map(function (id, n) {
+      return answerRowHtml(id, n + 1, info.tierOf(id), ranked.pct(id), id === mine);
+    }).join("");
+    if (!answerModesOn() && answersInput.value.trim()) checkAnswer(answersInput.value);
+  }
+
+  // Live search as you type (answerModes rule): the table above the search
+  // shows every valid answer to the question whose name (or any word of it)
+  // starts with what's typed, each with its number in the list being shown
+  // (Most common or Rarest), in that order. Only when none does is the text
+  // looked up as a whole name (typos forgiven): a Pokemon that isn't an
+  // answer says why, and "Never heard of" is kept for text that isn't the
+  // start of any Pokemon's name. Clearing the search brings the top ten back.
   var ANSWERS_SEARCH_MAX = 10;
 
   function nameStarts(name, key) {
@@ -290,36 +296,41 @@
 
   function searchAnswers(raw) {
     var key = window.QwillionQuiz.normalizeName(raw || "");
-    if (!key) { answersResult.innerHTML = ""; return; }
+    if (!key) { renderAnswers(); return; }
+    answersResult.innerHTML = "";
     var info = quiz.runAnswers(answerIndex);
     var picks = answerPicks && answerPicks[answerIndex];
-    var total = picksTotal(picks);
+    var ranked = rankedAnswers(info, picks, picksTotal(picks));
     var mineId = quiz.run.team[answerIndex] ? quiz.run.team[answerIndex].pokemon.id : null;
     var row = function (id) {
-      return answerRowHtml(id, 0, info.tierOf(id), total ? pctText(picks[id], total) : "", id === mineId);
+      return answerRowHtml(id, ranked.ids.indexOf(id) + 1, info.tierOf(id), ranked.pct(id), id === mineId);
     };
-    var matches = info.popular.filter(function (id) {
+    var shown = "“" + raw.trim() + "”";
+    var matches = ranked.ids.filter(function (id) {
       var mon = quiz.byId.get(id);
       return mon && nameStarts(mon.name, key);
-    }).sort(function (a, b) { return quiz.byId.get(a).name.localeCompare(quiz.byId.get(b).name); });
-    if (matches.length) {
-      var more = matches.length - ANSWERS_SEARCH_MAX;
-      answersResult.innerHTML = '<ol class="answers-top">' + matches.slice(0, ANSWERS_SEARCH_MAX).map(row).join("") + "</ol>" +
-        (more > 0 ? '<p class="answers-miss">+' + more + " more. Keep typing…</p>" : "");
-      return;
+    });
+    if (!matches.length) {
+      var found = quiz.findPokemon(raw);
+      if (found && info.tierOf(found.pokemon.id)) matches = [found.pokemon.id];
+      else {
+        var miss;
+        if (found) miss = info.missMessage(found.pokemon);
+        else {
+          var anyStarts = false;
+          quiz.byId.forEach(function (p) { if (!anyStarts && nameStarts(p.name, key)) anyStarts = true; });
+          miss = anyStarts ? "No answers start with " + shown + "." : "Never heard of " + shown + ".";
+        }
+        answersSub.textContent = "Searching " + ranked.sub.toLowerCase() + " · " + info.poolSize + " valid answers";
+        answersTop.innerHTML = '<li class="answers-row answers-miss">' + escapeHtml(miss) + "</li>";
+        return;
+      }
     }
-    var found = quiz.findPokemon(raw);
-    if (found && info.tierOf(found.pokemon.id)) {
-      answersResult.innerHTML = '<ol class="answers-top">' + row(found.pokemon.id) + "</ol>";
-    } else if (found) {
-      answersResult.innerHTML = '<p class="answers-miss">' + escapeHtml(info.missMessage(found.pokemon)) + "</p>";
-    } else {
-      var anyStarts = false;
-      quiz.byId.forEach(function (p) { if (!anyStarts && nameStarts(p.name, key)) anyStarts = true; });
-      answersResult.innerHTML = '<p class="answers-miss">' + (anyStarts
-        ? "No answers start with “" + escapeHtml(raw.trim()) + "”."
-        : "Never heard of “" + escapeHtml(raw.trim()) + "”.") + "</p>";
-    }
+    answersSub.textContent = matches.length + (matches.length === 1 ? " answer" : " answers") +
+      " matching " + shown + " · " + ranked.sub.toLowerCase();
+    var more = matches.length - ANSWERS_SEARCH_MAX;
+    answersTop.innerHTML = matches.slice(0, ANSWERS_SEARCH_MAX).map(row).join("") +
+      (more > 0 ? '<li class="answers-row answers-miss">+' + more + " more. Keep typing…</li>" : "");
   }
 
   // Before answerModes: check one Pokemon by name.

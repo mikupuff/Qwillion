@@ -1499,7 +1499,7 @@ body.is-catch-screen .menu-trigger { opacity: 0; pointer-events: none; }
 .answers-row:nth-child(odd) { background: #ffffff0a; }
 .answers-row.is-mine { box-shadow: inset 3px 0 0 var(--color-sand); }
 .answers-rank {
-  width: 22px;
+  min-width: 22px;
   flex: none;
   text-align: right;
   color: var(--color-drift);
@@ -1548,6 +1548,7 @@ body.is-catch-screen .menu-trigger { opacity: 0; pointer-events: none; }
   font-size: 16px;
   margin: 0;
 }
+.answers-row.answers-miss { padding: 8px 6px; }
 @media (max-width: 420px) {
   .answers-row { font-size: 15px; gap: 6px; }
   .answers-sprite { width: 32px; height: 32px; }

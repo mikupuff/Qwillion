@@ -23,7 +23,9 @@ window.QWILLION_UPDATES = [
     date: "2026-12-11",
     notes: [
       { tag: "tweak", text: "Picks that reach 3% now only become a Poké Ball on questions with more than 50 possible answers." },
-      { tag: "tweak", text: "Rebalanced answer scoring a bit for smoother gameplay." }
+      { tag: "tweak", text: "Rebalanced answer scoring a bit for smoother gameplay." },
+      { tag: "fix", text: "Qwilfish, Farfetch'd, Corsola and Red-Striped Basculin no longer count as evolving Pokémon." },
+      { tag: "fix", text: "Alolan Raichu and Galarian Slowbro no longer count as having a Mega Evolution." }
     ]
   },
   {

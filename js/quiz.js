@@ -254,7 +254,7 @@
     commonPool: "2026-12-11", // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
     ballMix: "2026-12-11", // BALL_MIX_CEILING and MIN_ULTRA_BALLS below: more Great/Ultra Balls, and always a few Ultra Balls
     answerModes: "2026-12-11", // Most common / Rarest on the end screen's answers, and search as you type (js/run-quiz-ui.js)
-    namedSlots: "2026-12-12" // assignPoolTiers' named: answers nobody has given today take up less of the ball slots
+    namedSlots: "2026-12-11" // assignPoolTiers' named: answers nobody has given today take up less of the ball slots
   };
 
   // Playtest mode (js/playtest.js, opened from the builder) previews every

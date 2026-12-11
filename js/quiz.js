@@ -252,7 +252,8 @@
     firstCatch: "2026-12-10", // first catches: the label and the Ultra Ball bonus (QwillionQuiz.firstCatch)
     shareCard: "2026-12-10", // the Share button on the end screen (js/share.js); not gameplay, just launched with it
     commonPool: "2026-12-11", // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
-    ballMix: "2026-12-11" // BALL_MIX_CEILING and MIN_ULTRA_BALLS below: more Great/Ultra Balls, and always a few Ultra Balls
+    ballMix: "2026-12-11", // BALL_MIX_CEILING and MIN_ULTRA_BALLS below: more Great/Ultra Balls, and always a few Ultra Balls
+    answerModes: "2026-12-11" // Most common / Rarest on the end screen's answers, and search as you type (js/run-quiz-ui.js)
   };
 
   function ruleOn(rule, date) {
@@ -1753,6 +1754,10 @@
 
   // Ball tiers in rarity order (common -> rarest), for the UI's ball key.
   QwillionQuiz.TIERS = TIER_DEFS;
+
+  // Lowercase letters and digits only, as names are matched (for the UI's
+  // answer search).
+  QwillionQuiz.normalizeName = normalizeName;
 
   // First catches (firstCatch rule): an answer nobody had given yet today
   // for that question. count and total come from the API after the answer

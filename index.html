@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/styles.css?v=32" />
+<link rel="stylesheet" href="css/styles.css?v=33" />
 </head>
 <body>
 
@@ -64,6 +64,10 @@
           <p class="quiz-kicker" id="runAnswersTitle">The answers</p>
           <div class="answers-tabs" id="answersTabs" role="tablist" aria-label="Question"></div>
           <h3 class="answers-question" id="answersQuestion"></h3>
+          <div class="answers-tabs answers-modes" id="answersModes" role="tablist" aria-label="Sort answers" hidden>
+            <button type="button" role="tab" class="answers-tab" data-mode="common" aria-selected="true">Most common</button>
+            <button type="button" role="tab" class="answers-tab" data-mode="rare" aria-selected="false">Rarest</button>
+          </div>
           <p class="answers-sub" id="answersSub"></p>
           <ol class="answers-top" id="answersTop"></ol>
           <form class="quiz-form answers-search" id="answersSearch" autocomplete="off">
@@ -174,13 +178,13 @@
 <script src="data/pokemon-extra.js?v=2"></script>
 <script src="data/pokemon-lists.js?v=3"></script>
 <script src="data/pokemon-moves.js?v=1"></script>
-<script src="js/quiz.js?v=33"></script>
+<script src="js/quiz.js?v=34"></script>
 <script src="js/catch-anim.js?v=8"></script>
 <script src="js/catch-screen.js?v=3"></script>
-<script src="js/run-quiz-ui.js?v=40"></script>
+<script src="js/run-quiz-ui.js?v=41"></script>
 <script src="js/share.js?v=3"></script>
 <script src="js/skins.js?v=4"></script>
-<script src="data/updates.js?v=17"></script>
+<script src="data/updates.js?v=18"></script>
 <script src="js/updates.js?v=2"></script>
 <script src="js/app.js?v=14"></script>
 </body>

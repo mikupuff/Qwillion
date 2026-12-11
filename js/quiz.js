@@ -253,7 +253,8 @@
     shareCard: "2026-12-10", // the Share button on the end screen (js/share.js); not gameplay, just launched with it
     commonPool: "2026-12-11", // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
     ballMix: "2026-12-11", // BALL_MIX_CEILING and MIN_ULTRA_BALLS below: more Great/Ultra Balls, and always a few Ultra Balls
-    answerModes: "2026-12-11" // Most common / Rarest on the end screen's answers, and search as you type (js/run-quiz-ui.js)
+    answerModes: "2026-12-11", // Most common / Rarest on the end screen's answers, and search as you type (js/run-quiz-ui.js)
+    namedSlots: "2026-12-12" // assignPoolTiers' named: answers nobody has given today take up less of the ball slots
   };
 
   // Playtest mode (js/playtest.js, opened from the builder) previews every
@@ -444,9 +445,17 @@
   // masterId (optional): the Master Ball answer, whatever its rank; the rest
   // are ranked below it.
   // ballMix (optional): the ballMix rule is on.
-  function assignPoolTiers(pool, forcePoke, masterId, ballMix) {
+  // named (optional, namedSlots rule): { ids: Set of the ids players have
+  // given today, share: how much of a ball slot each other answer takes up }.
+  // Today's picks make the answers nobody has given look the most obscure, so
+  // left alone they'd fill every rare slot and no real answer could get an
+  // Ultra Ball. So the unnamed answers take up less of a slot the more
+  // players have finished, and each ball keeps the same share of the slots.
+  function assignPoolTiers(pool, forcePoke, masterId, ballMix, named) {
     var sorted = pool.slice().sort(function (a, b) { return b.popularityScore - a.popularityScore; });
     var n = sorted.length;
+    var slotsOf = function (entry) { return named.ids.has(entry.id) || entry.id === masterId ? 1 : named.share; };
+    if (named) n = sorted.reduce(function (sum, entry) { return sum + slotsOf(entry); }, 0);
     var masterCount = MASTER_BALL_COUNT;
     // The last rank (1 = most obscure) of each ball under the ballMix rule.
     var lastRank = null;
@@ -464,8 +473,13 @@
     }
 
     var byId = new Map();
+    var taken = 0; // slots used by the answers ahead of this one
     sorted.forEach(function (entry, index) {
       var rank = index + 1; // 1 = most obscure
+      if (named) {
+        rank = Math.floor(taken + 1e-9) + 1;
+        taken += slotsOf(entry);
+      }
       var rarityFraction = rank / n;
       var key;
       if (forcePoke && forcePoke.has(entry.id)) key = "poke";
@@ -1519,6 +1533,16 @@
     var pool = this._scorePool(generated.poolIds);
     if (master == null && this._lockedMasterOn()) master = this._chooseMaster(generated);
     var blended = blendPicks(pool, picks, runs, crowd);
+    // namedSlots: once today's picks count toward the score at all, an
+    // answer nobody has given takes up 1 - (players' share of the score /
+    // its most) of a slot: about 0.85 at 10 runs, 0.15 at 280, 0.05 at 1,000.
+    var named = null;
+    if (ballMix && blended !== pool && ruleOn("namedSlots", this.rulesDate || releaseToday())) {
+      named = {
+        ids: new Set(pool.filter(function (e) { return picks[e.id] > 0; }).map(function (e) { return e.id; })),
+        share: 1 - playerWeight(runs) / PLAYER_WEIGHT_MAX
+      };
+    }
     return {
       kind: generated.kind,
       text: generated.text,
@@ -1526,7 +1550,7 @@
       checker: generated.checker,
       detail: generated.detail,
       wrongMessage: generated.wrongMessage,
-      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master, ballMix),
+      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master, ballMix, named),
       scored: blended,
       poolSize: pool.length
     };

@@ -48,7 +48,12 @@
 
   function savedKey(date) { return "qwillion:daily:" + date; }
 
+  // Playtest (js/playtest.js): nothing is saved, so every play starts fresh
+  // and your real game for that day is left alone.
+  var PLAYTEST = window.QWILLION_PLAYTEST || null;
+
   function loadSaved(date) {
+    if (PLAYTEST) return null;
     try {
       var saved = JSON.parse(localStorage.getItem(savedKey(date)) || "null");
       return saved && Array.isArray(saved.catches) ? saved : null;
@@ -56,7 +61,7 @@
   }
 
   function saveCatch(caught) {
-    if (!dailyDate) return;
+    if (!dailyDate || PLAYTEST) return;
     var saved = loadSaved(dailyDate) || { catches: [] };
     saved.catches.push({ id: caught.pokemon.id, tierKey: caught.tierKey, detail: caught.detail, firstCatch: caught.firstCatch || undefined });
     try { localStorage.setItem(savedKey(dailyDate), JSON.stringify(saved)); } catch (e) { /* storage unavailable */ }
@@ -73,7 +78,7 @@
   var nextDiveTimer = null;
   function showNextDive() {
     clearInterval(nextDiveTimer);
-    if (!currentDaily) { nextDiveEl.hidden = true; return; }
+    if (!currentDaily || PLAYTEST) { nextDiveEl.hidden = true; return; }
     nextDiveEl.hidden = false;
     if (!currentDaily.isToday || !currentDaily.timeZone) {
       nextDiveEl.textContent = "Route complete. Check back for the next daily route.";
@@ -116,7 +121,7 @@
   // Resolves to the API's { count, total } for this answer, or {} in a
   // random route or if the API is down.
   function sendAnswer(caught, questionIndex) {
-    if (!dailyDate) return Promise.resolve({});
+    if (!dailyDate || PLAYTEST) return Promise.resolve({});
     return fetch((window.QWILLION_API || "") + "/api/answers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -137,7 +142,7 @@
   // Latest percentages for the answers list on the end screen, refreshed when you come back to
   // the tab.
   function refreshTeamPicks() {
-    if (!dailyDate || teamReveal.hidden) return;
+    if (!dailyDate || teamReveal.hidden || PLAYTEST) return;
     fetch((window.QWILLION_API || "") + "/api/daily/current?date=" + dailyDate, { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (game) {
@@ -731,7 +736,7 @@
     teamReveal.hidden = false;
     refreshTeamPicks();
     // A daily is one team per day: no replay, just when the next one comes.
-    playAgainBtn.hidden = !!dailyDate;
+    playAgainBtn.hidden = !!dailyDate && !PLAYTEST;
     if (dailyDate) showNextDive(); else nextDiveEl.hidden = true;
 
     slots.forEach(function (slot, index) {
@@ -755,15 +760,50 @@
     if (shareInfo && window.QwillionShare) window.QwillionShare.open(shareInfo);
   });
 
-  // Only shown in a random route (no daily available).
+  // Only shown in a random route (no daily available), and in a playtest,
+  // where it plays the same day again.
   playAgainBtn.addEventListener("click", function () {
     clearRevealTimers();
     teamReveal.hidden = true;
     answersEl.hidden = true;
     shareBtn.hidden = true;
     card.hidden = false;
-    startNewRun(null);
+    startNewRun(PLAYTEST ? currentDaily : null);
   });
+
+  // Playtest Autocomplete (the button in the playtest bar): a random valid
+  // answer for every question left, no throws, straight to the end screen.
+  // Does nothing mid-throw or once the team is shown.
+  function autocomplete() {
+    if (!quiz || !quiz.run || !teamReveal.hidden || card.hidden) return;
+    // A throw on the full-screen catch screen: skip to its result and close
+    // it, as two taps would.
+    var screen = document.querySelector(".catch-screen");
+    for (var tap = 0; tap < 2 && screen && document.body.classList.contains("is-catch-screen"); tap++) {
+      screen.dispatchEvent(new Event("pointerdown"));
+    }
+    if (inputEl.disabled && !awaitingContinue) return;
+    while (true) {
+      if (!awaitingContinue) {
+        var res = quiz.autoCatchRun();
+        if (!res) {
+          feedbackEl.setAttribute("data-state", "wrong");
+          feedbackEl.innerHTML = '<p class="feedback-message">Autocomplete: every answer to this one is already on the team.</p>';
+          return;
+        }
+        addToTeamRail(res.caught, quiz.run.team.length - 1);
+      }
+      setContinue(null);
+      var adv = quiz.advanceRun();
+      if (adv.done) {
+        setProgress(adv.team.length, adv.team.length);
+        submitBtn.disabled = false;
+        showTeamReveal(adv.team, adv.score);
+        return;
+      }
+    }
+  }
+  if (PLAYTEST) PLAYTEST.autocomplete = autocomplete;
 
   // daily: the daily game to play, or null for a random route. A daily picks
   // up from what's saved on this device: the questions you already answered,
@@ -810,6 +850,7 @@
   // clock. Resolves to null (a random route) if none is published, the API is
   // unreachable, or the game doesn't validate against the Pokemon data.
   function fetchOpeningDaily() {
+    if (PLAYTEST) return fetchPlaytestDaily();
     return fetch((window.QWILLION_API || "") + "/api/daily/current", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (game) {
@@ -822,6 +863,31 @@
         console.warn("Qwillion: couldn't load the daily.", err);
         return null;
       });
+  }
+
+  // Playtest: the chosen day's daily (upcoming ones too), with that day's
+  // real picks so it scores as players see it, or null for six random
+  // questions.
+  function fetchPlaytestDaily() {
+    return PLAYTEST.ready.then(function (ok) {
+      if (!ok) return null;
+      PLAYTEST.api("/api/daily/current")
+        .then(function (game) { if (game && game.allTime) quiz.setAllTimePicks(game.allTime); })
+        .catch(function () {});
+      if (PLAYTEST.mode !== "day") return null;
+      return Promise.all([
+        PLAYTEST.api("/api/daily/" + PLAYTEST.date),
+        PLAYTEST.api("/api/daily/" + PLAYTEST.date + "/answers").catch(function () { return null; })
+      ]).then(function (res) {
+        var game = res[0];
+        var day = res[1] || {};
+        game.questions.forEach(function (spec) { quiz.buildQuestion(spec); });
+        return { date: game.date, questions: game.questions, picks: day.picks || [], runs: day.runs || 0, isToday: false, timeZone: null };
+      });
+    }).catch(function (err) {
+      console.warn("Qwillion: couldn't load the playtest daily.", err);
+      return null;
+    });
   }
 
   function loadQuiz() {

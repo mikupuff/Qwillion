@@ -5,10 +5,13 @@
   "use strict";
 
   // An entry dated after today (in the release timezone) is a patch pushed
-  // ahead of its daily: it stays hidden until that daily goes live.
+  // ahead of its daily: it stays hidden until that daily goes live, except
+  // in a playtest (js/playtest.js), which shows it marked "upcoming".
+  var PLAYTEST = window.QWILLION_PLAYTEST || null;
   var today = typeof window.qwillionReleaseToday === "function" ? window.qwillionReleaseToday() : null;
+  function upcoming(u) { return !!today && !!u.date && String(u.date) > today; }
   var updates = (Array.isArray(window.QWILLION_UPDATES) ? window.QWILLION_UPDATES : []).filter(function (u) {
-    return !today || !u.date || String(u.date) <= today;
+    return PLAYTEST || !upcoming(u);
   });
   var SEEN_KEY = "qwillion:updatesSeen";
   var TAGS = {
@@ -52,7 +55,8 @@
 
       var head = el("div", "update-head");
       head.appendChild(el("span", "update-version", "v" + u.version));
-      if (i === 0) head.appendChild(el("span", "update-latest", "latest"));
+      if (upcoming(u)) head.appendChild(el("span", "update-latest update-upcoming", "upcoming"));
+      else if (i === 0) head.appendChild(el("span", "update-latest", "latest"));
       var time = el("time", "update-date", formatDate(u.date));
       time.dateTime = u.date || "";
       head.appendChild(time);
@@ -86,8 +90,9 @@
   }
 
   // Only flag news for players who have been here before: a first visit
-  // marks the current patch as seen.
-  if (latest) {
+  // marks the current patch as seen. A playtest leaves this alone, so an
+  // upcoming patch still shows its dot on your real game once it's live.
+  if (latest && !PLAYTEST) {
     var last = seen();
     if (last === null) {
       try { localStorage.setItem(SEEN_KEY, latest); } catch (e) {}
@@ -103,7 +108,7 @@
     if (menuDialog) menuDialog.close();
     dialog.showModal();
     list.scrollTop = 0;
-    if (latest) {
+    if (latest && !PLAYTEST) {
       try { localStorage.setItem(SEEN_KEY, latest); } catch (err) {}
       showDots(false);
     }

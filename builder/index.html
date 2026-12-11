@@ -39,6 +39,7 @@
       <button type="button" role="tab" class="dev-tab" id="devTabBuilder" aria-selected="true">Daily builder</button>
       <button type="button" role="tab" class="dev-tab" id="devTabAnswers" aria-selected="false">Answers</button>
       <button type="button" role="tab" class="dev-tab" id="devTabPractice" aria-selected="false">Practice</button>
+      <button type="button" role="tab" class="dev-tab" id="devTabPlaytest" aria-selected="false">Playtest</button>
     </div>
 
     <section id="devAnswersPanel" hidden>
@@ -80,6 +81,21 @@
       </div>
     </section>
 
+    <section id="devPlaytestPanel" hidden>
+      <p class="dive-sub">Play the real game as many times as you like: any published day, upcoming ones too, or six random questions. Every update already deployed is switched on, even before its daily goes live, and the Updates board shows its patch notes. Autocomplete (top bar) fills in a random valid team. Nothing you play is sent, counted or saved to your real game.</p>
+      <div class="quiz-card dev-builder-head">
+        <label class="dev-field">
+          <span class="dev-label">Day</span>
+          <select id="playtestDate" class="dev-select"></select>
+        </label>
+        <div class="dev-actions">
+          <button type="button" class="quiz-submit" id="playtestDay">Play this day</button>
+          <button type="button" class="quiz-next" id="playtestRandom">Random six</button>
+        </div>
+        <p class="dev-note" id="playtestStatus" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
     <section id="devPracticePanel" hidden>
       <p class="dive-sub">Unlimited practice questions. Same engine, no team limit, repeats allowed.</p>
 
@@ -112,5 +128,6 @@
 <script src="js/catch-anim.js"></script>
 <script src="builder/practice.js"></script>
 <script src="builder/builder.js"></script>
+<script src="builder/playtest.js"></script>
 </body>
 </html>

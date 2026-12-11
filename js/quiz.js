@@ -256,7 +256,11 @@
     answerModes: "2026-12-11" // Most common / Rarest on the end screen's answers, and search as you type (js/run-quiz-ui.js)
   };
 
+  // Playtest mode (js/playtest.js, opened from the builder) previews every
+  // rule as soon as it's deployed, released or not.
   function ruleOn(rule, date) {
+    var g = typeof window !== "undefined" ? window : {};
+    if (g.QWILLION_PLAYTEST) return true;
     return !!date && date >= RULES_FROM[rule];
   }
 
@@ -1680,6 +1684,25 @@
       poolSize: state.poolSize,
       isLastQuestion: this.run.index === this.run.length - 1
     };
+  };
+
+  // Playtest only (Autocomplete, js/playtest.js): catches a random valid
+  // answer to the current question that isn't on the team yet, exactly as if
+  // it were typed. Returns submitRunGuess's result, or null if every answer
+  // is already on the team.
+  QwillionQuiz.prototype.autoCatchRun = function () {
+    if (!this.run) throw new Error("No active run");
+    var used = this.run.usedPokemonIds;
+    var byId = this.byId;
+    var open = Array.from(this.run.questions[this.run.index].tierByPokemonId.keys())
+      .filter(function (id) { return !used.has(id) && byId.has(id); });
+    while (open.length) {
+      var i = Math.floor(Math.random() * open.length);
+      var result = this.submitRunGuess(byId.get(open[i]).name);
+      if (result.ok) return result;
+      open.splice(i, 1);
+    }
+    return null;
   };
 
   QwillionQuiz.prototype.advanceRun = function () {

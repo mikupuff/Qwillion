@@ -241,17 +241,12 @@
       tab.setAttribute("aria-selected", String(tab.dataset.mode === answerMode));
     });
     if (answerMode === "rare") {
-      // Rarest by popularity score (player picks blended in). The Master
-      // Ball always makes the list, at a random spot among the Ultra Balls
-      // at the top rather than first, so it doesn't stand out.
+      // Rarest by popularity score (player picks blended in), with the
+      // Master Ball on top: the run is over, so it's no secret now.
       var rare = info.popular.slice().reverse();
-      var master = rare.filter(function (id) { return info.tierOf(id).key === "master"; })[0];
-      if (master != null) {
-        rare = rare.filter(function (id) { return id !== master; }).slice(0, ANSWERS_TOP - 1);
-        var ultras = 0;
-        while (ultras < rare.length && info.tierOf(rare[ultras]).key === "ultra") ultras++;
-        rare.splice(masterSlot(master, answerIndex, ultras + 1), 0, master);
-      }
+      rare.sort(function (a, b) {
+        return (info.tierOf(b).key === "master") - (info.tierOf(a).key === "master");
+      });
       answersSub.textContent = "Rarest answers · " + info.poolSize + " valid answers";
       rows = rare.slice(0, ANSWERS_TOP).map(function (id, n) {
         return answerRowHtml(id, n + 1, info.tierOf(id), total ? pctText(picks[id], total) : "", id === mine);
@@ -273,14 +268,6 @@
     answersTop.innerHTML = rows.join("");
     if (answerModesOn()) searchAnswers(answersInput.value);
     else if (answersInput.value.trim()) checkAnswer(answersInput.value);
-  }
-
-  // Where the Master Ball goes in the Rarest list: one of slots spots,
-  // picked from its id and the question, so it stays put between views.
-  function masterSlot(id, question, slots) {
-    var h = 2166136261;
-    String(id + ":" + question).split("").forEach(function (c) { h = Math.imul(h ^ c.charCodeAt(0), 16777619); });
-    return (h >>> 0) % slots;
   }
 
   // Live search as you type (answerModes rule): every valid answer to the

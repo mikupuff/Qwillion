@@ -22,7 +22,7 @@ window.QWILLION_UPDATES = [
     version: "0.8.0",
     date: "2026-12-11",
     notes: [
-      { tag: "new", text: "On the end screen, switch between the most common and the rarest answers for each question." },
+      { tag: "new", text: "On the end screen, switch between the most common and the rarest answers for each question. The rarest list puts the Master Ball answer on top." },
       { tag: "tweak", text: "Searching the answers now shows matches as you type." }
     ]
   },

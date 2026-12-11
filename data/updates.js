@@ -19,6 +19,13 @@
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
   {
+    version: "0.8.1",
+    date: "2026-12-11",
+    notes: [
+      { tag: "tweak", text: "Reworded the evolution stone question to make it clearer." }
+    ]
+  },
+  {
     version: "0.8.0",
     date: "2026-12-11",
     notes: [

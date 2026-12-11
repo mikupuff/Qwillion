@@ -1303,8 +1303,9 @@ body[data-contrast="high"] {
 .dev-tier-names { color: var(--color-drift); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dev-answers { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 520px; overflow-y: auto; }
-.dev-answers li { display: grid; grid-template-columns: 28px 36px minmax(90px, 1fr) 2fr 92px; gap: 8px; align-items: center; font-size: 16px; }
+.dev-answers li { display: grid; grid-template-columns: 28px 36px 18px minmax(90px, 1fr) 2fr 92px; gap: 8px; align-items: center; font-size: 16px; }
 .dev-answers img { width: 36px; height: 36px; image-rendering: pixelated; }
+.dev-answers .dev-ans-ball { width: 18px; height: 18px; }
 .dev-ans-rank { text-align: right; color: var(--color-drift); }
 .dev-ans-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-ans-bar { height: 10px; background: #0d1830; box-shadow: 0 0 0 1px var(--hairline); }

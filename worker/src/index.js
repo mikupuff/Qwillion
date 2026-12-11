@@ -163,8 +163,9 @@ async function route(request, env, url) {
     const row = isRealDate(ma[1]) && await env.DB.prepare("SELECT date, questions FROM dailies WHERE date = ?").bind(ma[1]).first();
     if (!row) return json(404, { error: "No daily for that date." });
     const questions = JSON.parse(row.questions);
-    const { picks, runs } = await dayPicks(env, row.date, questions);
-    return json(200, { date: row.date, questions, picks, runs, today: releaseToday(env) });
+    const today = releaseToday(env);
+    const [{ picks, runs }, allTime] = await Promise.all([dayPicks(env, row.date, questions), allTimePicks(env, today)]);
+    return json(200, { date: row.date, questions, picks, runs, allTime, today });
   }
 
   const m = path.match(/^\/api\/daily\/(\d{4}-\d{2}-\d{2})$/);

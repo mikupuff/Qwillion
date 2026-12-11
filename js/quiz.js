@@ -1744,6 +1744,30 @@
     };
   };
 
+  // For the builder: each question's ball for every answer right now, as
+  // players see it (same Master Balls, picks and rules as startRun), without
+  // starting a run or changing rulesDate. Returns one Map (id -> tier) per
+  // spec, or null where a question can't be built.
+  QwillionQuiz.prototype.dailyTiers = function (specs, picks, runs, date) {
+    var keepDate = this.rulesDate;
+    this.rulesDate = date || null;
+    try {
+      var locked = this._lockedMasterOn();
+      var masters = new Set();
+      var self = this;
+      return specs.map(function (spec, i) {
+        try {
+          var built = self.buildQuestion(spec);
+          var master = locked ? self._runMaster(built, spec, masters, date ? "master:" + date + ":" + i : null) : null;
+          if (master != null) masters.add(master);
+          return self._toQuestionState(built, picks && picks[i], runs, master).tierByPokemonId;
+        } catch (err) { return null; }
+      });
+    } finally {
+      this.rulesDate = keepDate;
+    }
+  };
+
   QwillionQuiz.prototype.getRunScore = function () {
     return this.run ? this.run.score : 0;
   };

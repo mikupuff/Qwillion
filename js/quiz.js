@@ -191,7 +191,7 @@
     { key: "alolan-form", label: "Has an Alolan form", regional: "alola", text: "Name a Pokémon that has an Alolan form (the Alolan forms count too).", detail: "Has an Alolan form", not: "doesn't have an Alolan form" },
     { key: "galarian-form", label: "Has a Galarian form", regional: "galar", text: "Name a Pokémon that has a Galarian form (the Galarian forms count too).", detail: "Has a Galarian form", not: "doesn't have a Galarian form" },
     { key: "hisuian-form", label: "Has a Hisuian form", regional: "hisui", text: "Name a Pokémon that has a Hisuian form (the Hisuian forms count too).", detail: "Has a Hisuian form", not: "doesn't have a Hisuian form" },
-    { key: "evolves-stone", label: "Evolves with a stone", fact: "evolves-stone", text: "Name a Pokémon that evolves with an evolution stone.", detail: "Evolves with a stone", not: "doesn't evolve with an evolution stone" },
+    { key: "evolves-stone", label: "Evolves with a stone", fact: "evolves-stone", text: "Name a Pokémon that can be evolved using an evolution stone (pre-evolution).", detail: "Evolves with a stone", not: "doesn't evolve with an evolution stone" },
     { key: "evolves-trade", label: "Evolves by trading", fact: "evolves-trade", text: "Name a Pokémon that evolves by trading.", detail: "Evolves by trading", not: "doesn't evolve by trading" },
     { key: "evolves-friendship", label: "Evolves by friendship", fact: "evolves-friendship", text: "Name a Pokémon that evolves through friendship.", detail: "Evolves by friendship", not: "doesn't evolve through friendship" },
     { key: "genderless", label: "Genderless", fact: "genderless", text: "Name a genderless Pokémon.", detail: "Genderless", not: "isn't genderless" },

@@ -1467,6 +1467,9 @@ body.is-catch-screen .menu-trigger { opacity: 0; pointer-events: none; }
 }
 .answers-tab:hover, .answers-tab:focus-visible { color: var(--color-foam); outline: none; box-shadow: 0 0 0 2px var(--color-abyss), 0 0 0 4px var(--color-lumen-cyan); }
 .answers-tab[aria-selected="true"] { color: var(--color-abyss); background: var(--color-lumen-cyan); }
+.answers-modes { margin: 10px 0 8px; }
+.answers-modes[hidden] { display: none; }
+.answers-modes .answers-tab { font-size: 14px; padding: 4px 10px; }
 .answers-question {
   color: var(--color-foam);
   font-weight: 400;

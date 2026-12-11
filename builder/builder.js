@@ -663,8 +663,14 @@
       if (answersDateEl.value !== date) return;
       answersStatusEl.textContent = day.runs + " player" + (day.runs === 1 ? "" : "s") + " finished all six" +
         (date === day.today ? " so far today." : ".");
+      // Each answer's ball right now, scored as players see it.
+      // All-time picks only for this; the builder's previews leave them out.
+      var keepAllTime = quiz.allTime;
+      quiz.setAllTimePicks(day.allTime);
+      var tiers = quiz.dailyTiers(day.questions, day.picks, day.runs, day.date);
+      quiz.allTime = keepAllTime;
       answersListEl.innerHTML = day.questions.map(function (spec, i) {
-        return '<li class="quiz-card dev-slot">' + answersHtml(i, spec, day.picks[i] || {}) + "</li>";
+        return '<li class="quiz-card dev-slot">' + answersHtml(i, spec, day.picks[i] || {}, tiers[i]) + "</li>";
       }).join("");
     }).catch(function (err) {
       answersStatusEl.textContent = "Couldn't load answers for " + date + " (" + err.message + ").";
@@ -672,7 +678,7 @@
   }
   answersDateEl.addEventListener("change", loadAnswers);
 
-  function answersHtml(i, spec, counts) {
+  function answersHtml(i, spec, counts, tiers) {
     var head = '<div class="dev-slot-head"><span class="quiz-kicker">Question ' + (i + 1) + "</span></div>";
     var p;
     try { p = quiz.previewQuestion(spec); } catch (err) {
@@ -687,8 +693,11 @@
     var list = rows.map(function (r, n) {
       var mon = quiz.byId.get(r.id);
       var pct = total ? (100 * r.count / total) : 0;
+      var tier = tiers && tiers.get(r.id);
       return '<li><span class="dev-ans-rank">' + (n + 1) + "</span>" +
         '<img src="https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/' + r.id + '.png" alt="" loading="lazy" />' +
+        (tier ? '<img class="dev-ans-ball" src="' + tier.sprite + '" alt="' + esc(tier.label) + '" title="' + esc(tier.label) + '" />'
+          : '<span class="dev-ans-ball"></span>') +
         '<span class="dev-ans-name">' + esc(mon ? mon.name : "#" + r.id) + "</span>" +
         '<span class="dev-ans-bar"><span style="width:' + (100 * r.count / top).toFixed(1) + '%"></span></span>' +
         '<span class="dev-ans-count">' + r.count + " · " + pct.toFixed(pct < 10 ? 1 : 0) + "%</span></li>";

@@ -231,27 +231,32 @@
   }
 
   // Every valid answer to the question shown, in the order of the list
-  // being shown (Most common or Rarest), so any answer has its number.
-  // { ids, sub, pct(id) }.
+  // being shown, and each one's number. Numbers are its place in Most
+  // common in both lists: Rarest is Most common read from the bottom up
+  // (Master Ball on top, as the run is over), so it counts down from the
+  // highest. { ids, rank(id), sub, pct(id), picked(id) or undefined }.
   function rankedAnswers(info, picks, total) {
     var pct = function (id) { return total ? pctText(picks[id], total) : ""; };
+    var common = info.popular.slice();
+    var sub = "Most popular answers";
+    var picked;
+    if (total) {
+      // Most picked by players today, then by popularity score.
+      var order = new Map(info.popular.map(function (id, i) { return [id, i]; }));
+      common.sort(function (a, b) { return (picks[b] || 0) - (picks[a] || 0) || order.get(a) - order.get(b); });
+      sub = "Most answered by players today";
+      picked = function (id) { return !!picks[id]; };
+    }
+    var place = new Map(common.map(function (id, i) { return [id, i + 1]; }));
+    var rank = function (id) { return place.get(id) || 0; };
     if (answerMode === "rare") {
-      // Rarest by popularity score (player picks blended in), with the
-      // Master Ball on top: the run is over, so it's no secret now.
-      var rare = info.popular.slice().reverse();
+      var rare = common.slice().reverse();
       rare.sort(function (a, b) {
         return (info.tierOf(b).key === "master") - (info.tierOf(a).key === "master");
       });
-      return { ids: rare, sub: "Rarest answers", pct: pct };
+      return { ids: rare, rank: rank, sub: "Rarest answers", pct: pct };
     }
-    if (total) {
-      var order = new Map(info.popular.map(function (id, i) { return [id, i]; }));
-      var byPicks = info.popular.slice().sort(function (a, b) {
-        return (picks[b] || 0) - (picks[a] || 0) || order.get(a) - order.get(b);
-      });
-      return { ids: byPicks, sub: "Most answered by players today", pct: pct, picked: function (id) { return !!picks[id]; } };
-    }
-    return { ids: info.popular.slice(), sub: "Most popular answers", pct: pct };
+    return { ids: common, rank: rank, sub: sub, pct: pct, picked: picked };
   }
 
   function renderAnswers() {
@@ -273,16 +278,16 @@
     answersSub.textContent = ranked.sub + " · " + info.poolSize + " valid answers";
     var top = ranked.ids.slice(0, ANSWERS_TOP);
     if (ranked.picked) top = top.filter(ranked.picked);
-    answersTop.innerHTML = top.map(function (id, n) {
-      return answerRowHtml(id, n + 1, info.tierOf(id), ranked.pct(id), id === mine);
+    answersTop.innerHTML = top.map(function (id) {
+      return answerRowHtml(id, ranked.rank(id), info.tierOf(id), ranked.pct(id), id === mine);
     }).join("");
     if (!answerModesOn() && answersInput.value.trim()) checkAnswer(answersInput.value);
   }
 
   // Live search as you type (answerModes rule): the table above the search
   // shows every valid answer to the question whose name (or any word of it)
-  // starts with what's typed, each with its number in the list being shown
-  // (Most common or Rarest), in that order. Only when none does is the text
+  // starts with what's typed, each with its number (see rankedAnswers), in
+  // the order of the list being shown (Most common or Rarest). Only when none does is the text
   // looked up as a whole name (typos forgiven): a Pokemon that isn't an
   // answer says why, and "Never heard of" is kept for text that isn't the
   // start of any Pokemon's name. Clearing the search brings the top ten back.
@@ -303,7 +308,7 @@
     var ranked = rankedAnswers(info, picks, picksTotal(picks));
     var mineId = quiz.run.team[answerIndex] ? quiz.run.team[answerIndex].pokemon.id : null;
     var row = function (id) {
-      return answerRowHtml(id, ranked.ids.indexOf(id) + 1, info.tierOf(id), ranked.pct(id), id === mineId);
+      return answerRowHtml(id, ranked.rank(id), info.tierOf(id), ranked.pct(id), id === mineId);
     };
     var shown = "“" + raw.trim() + "”";
     var matches = ranked.ids.filter(function (id) {

@@ -232,9 +232,10 @@
 
   // Every valid answer to the question shown, in the order of the list
   // being shown, and each one's number. Numbers are its place in Most
-  // common in both lists: Rarest is Most common read from the bottom up
-  // (Master Ball on top, as the run is over), so it counts down from the
-  // highest. { ids, rank(id), sub, pct(id), picked(id) or undefined }.
+  // common in both lists: Rarest is Most common read from the bottom up, so
+  // it counts down from the highest. The Master Ball answer is set when the
+  // question is made, so it's always the rarest: last in Most common, with
+  // the highest number, and on top of Rarest. { ids, rank(id), sub, pct(id), picked(id) or undefined }.
   function rankedAnswers(info, picks, total) {
     var pct = function (id) { return total ? pctText(picks[id], total) : ""; };
     var common = info.popular.slice();
@@ -247,15 +248,11 @@
       sub = "Most answered by players today";
       picked = function (id) { return !!picks[id]; };
     }
+    var isMaster = function (id) { var t = info.tierOf(id); return t && t.key === "master" ? 1 : 0; };
+    common.sort(function (a, b) { return isMaster(a) - isMaster(b); }); // stable: only moves the Master Ball last
     var place = new Map(common.map(function (id, i) { return [id, i + 1]; }));
     var rank = function (id) { return place.get(id) || 0; };
-    if (answerMode === "rare") {
-      var rare = common.slice().reverse();
-      rare.sort(function (a, b) {
-        return (info.tierOf(b).key === "master") - (info.tierOf(a).key === "master");
-      });
-      return { ids: rare, rank: rank, sub: "Rarest answers", pct: pct };
-    }
+    if (answerMode === "rare") return { ids: common.slice().reverse(), rank: rank, sub: "Rarest answers", pct: pct };
     return { ids: common, rank: rank, sub: sub, pct: pct, picked: picked };
   }
 

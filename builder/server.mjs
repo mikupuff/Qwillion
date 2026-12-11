@@ -130,6 +130,7 @@ const FILES = new Map([
   ["/builder/", join(HERE, "index.html")],
   ["/builder/builder.js", join(HERE, "builder.js")],
   ["/builder/practice.js", join(HERE, "practice.js")],
+  ["/builder/playtest.js", join(HERE, "playtest.js")],
 ]);
 function addDir(urlPrefix, dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -184,6 +185,8 @@ async function handle(req, res) {
 
   if (!path.startsWith("/api/")) {
     if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed." });
+    // The game itself, for the Playtest tab (js/playtest.js).
+    if (path === "/" && url.searchParams.has("playtest")) return serveFile(res, join(ROOT, "index.html"));
     if (path === "/" || path === "/builder") {
       res.writeHead(302, { Location: "/builder/" });
       return res.end();
@@ -203,6 +206,7 @@ async function handle(req, res) {
     }
     const allowed =
       (path === "/api/daily" && (req.method === "GET" || req.method === "POST")) ||
+      (path === "/api/daily/current" && req.method === "GET") || // all-time picks, for playtests
       (/^\/api\/daily\/\d{4}-\d{2}-\d{2}$/.test(path) && (req.method === "GET" || req.method === "DELETE")) ||
       (/^\/api\/daily\/\d{4}-\d{2}-\d{2}\/answers$/.test(path) && req.method === "GET");
     if (!allowed) return sendJson(res, 404, { error: "Not found." });

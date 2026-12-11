@@ -10,6 +10,7 @@ builder/*
 !builder/index.html
 !builder/builder.js
 !builder/practice.js
+!builder/playtest.js
 data/daily
 __pycache__
 QwillionNotes.txt

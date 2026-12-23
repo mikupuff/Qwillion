@@ -1,0 +1,80 @@
+/* The builder page (/builder/): a plain backend look on top of styles.css.
+   Flat greys, the system font, no route background, no pixel frames. */
+body.is-builder {
+  --color-abyss: #16181c;
+  --color-shallow: #1e2126;
+  --color-foam: #e8eaed;
+  --color-drift: #a3a9b3;
+  --color-lumen-cyan: #7aa7ff;
+  --color-lumen-pink: #ff8f85;
+  --color-sand: #e5c07b;
+  --hairline: #353a43;
+  --frame-light: #353a43;
+  --panel-bg: #1e2126;
+  --text-shadow-pixel: none;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--color-abyss);
+  font-family: var(--font-ui);
+  letter-spacing: 0;
+}
+html:has(body.is-builder) { background: #16181c; }
+
+.is-builder .page { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+.is-builder .hero { text-align: left; margin: 0; padding: 0; }
+.is-builder .wordmark {
+  margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0; text-transform: none;
+  color: var(--color-foam); text-shadow: none; text-align: left;
+}
+.is-builder .stage { margin-top: 4px; text-align: left; }
+.is-builder .dive-sub { max-width: none; margin: 0 0 16px; font-size: 14px; line-height: 1.5; text-align: left; text-shadow: none; color: var(--color-drift); }
+
+.is-builder .quiz-card { padding: 16px; border: 1px solid var(--hairline); border-radius: 8px; box-shadow: none; }
+.is-builder .quiz-kicker, .is-builder .dev-label {
+  font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--color-drift);
+}
+.is-builder .quiz-question { font-size: 18px; letter-spacing: 0; }
+.is-builder .dev-target { margin: 0 0 20px; font-size: 13px; overflow-wrap: anywhere; }
+.is-builder .dev-note, .is-builder .dev-suggest, .is-builder .dev-pool { font-size: 14px; }
+.is-builder .dev-login { max-width: 360px; }
+
+/* Fields: 16px text, so a phone doesn't zoom in on them. */
+.is-builder .quiz-input, .is-builder .dev-select {
+  min-height: 44px; font-size: 16px; color: var(--color-foam); color-scheme: dark;
+  background: var(--color-abyss); border: 1px solid var(--hairline); border-radius: 6px; box-shadow: none;
+}
+
+.is-builder .quiz-submit, .is-builder .quiz-next {
+  min-height: 44px; padding: 8px 16px; border-radius: 6px; box-shadow: none; text-shadow: none;
+  font-size: 15px; letter-spacing: 0; text-transform: none;
+}
+.is-builder .quiz-submit { background: var(--color-lumen-cyan); color: #10131a; border: 1px solid transparent; font-weight: 600; }
+.is-builder .quiz-next { background: transparent; color: var(--color-foam); border: 1px solid var(--hairline); }
+.is-builder .quiz-submit:hover { filter: brightness(1.1); }
+.is-builder .quiz-next:hover { background: #2a2e35; }
+.is-builder button:focus-visible, .is-builder .quiz-input:focus-visible, .is-builder .dev-select:focus-visible {
+  outline: 2px solid var(--color-lumen-cyan); outline-offset: 2px; box-shadow: none;
+}
+
+.is-builder .dev-tabs { gap: 0; margin-bottom: 16px; border-bottom: 1px solid var(--hairline); flex-wrap: nowrap; overflow-x: auto; }
+.is-builder .dev-tab {
+  flex: none; min-height: 44px; padding: 8px 14px; background: none; box-shadow: none; border-bottom: 2px solid transparent;
+  font-size: 15px; letter-spacing: 0; text-transform: none;
+}
+.is-builder .dev-tab[aria-selected="true"] { box-shadow: none; border-bottom-color: var(--color-lumen-cyan); }
+.is-builder .dev-tab:focus-visible { outline-offset: -2px; }
+
+.is-builder .dev-chip { min-height: 32px; margin: 0; padding: 4px 10px; font-size: 14px; background: #2a2e35; border-radius: 6px; box-shadow: none; }
+.is-builder .dev-chip:hover { background: #353a43; box-shadow: none; }
+.is-builder .dev-builder-head, .is-builder .dev-publish { margin-bottom: 16px; }
+.is-builder .dev-slots { gap: 12px; margin-bottom: 16px; }
+.is-builder .dev-preview { border-top: 1px solid var(--hairline); }
+.is-builder .dev-preview-text { font-size: 16px; }
+.is-builder .dev-tiers li, .is-builder .dev-answers li, .is-builder .dev-warnings { font-size: 14px; }
+.is-builder .dev-ans-bar { height: 6px; background: var(--hairline); box-shadow: none; border-radius: 3px; overflow: hidden; }
+
+@media (max-width: 520px) {
+  /* Room for the names: the bar goes, the count stays. */
+  .is-builder .dev-answers li { grid-template-columns: 22px 32px 18px minmax(0, 1fr) auto; }
+  .is-builder .dev-answers li > img:first-of-type { width: 32px; height: 32px; }
+  .is-builder .dev-ans-bar { display: none; }
+}

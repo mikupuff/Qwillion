@@ -4,23 +4,20 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
 <!-- Served at /builder/ (by builder/server.mjs and by the Worker); the site's
      css/, js/, data/ and assets/ are at the root. -->
 <base href="/" />
 <title>Qwillion: daily builder</title>
 <link rel="icon" href="assets/qwilfish.png" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="css/builder.css" />
 </head>
-<body>
+<body class="is-builder">
 
 <main class="page">
   <header class="hero">
-    <p class="eyebrow">QWILLION</p>
-    <h1 class="wordmark">daily builder</h1>
+    <h1 class="wordmark">Qwillion backend</h1>
   </header>
 
   <section class="stage">
@@ -35,6 +32,8 @@
       <p class="dev-note" id="builderLoginStatus" role="status" aria-live="polite"></p>
     </form>
 
+    <!-- Everything below stays hidden until the builder is unlocked (builder.js). -->
+    <div id="builderApp" hidden>
     <div class="dev-tabs" role="tablist">
       <button type="button" role="tab" class="dev-tab" id="devTabBuilder" aria-selected="true">Daily builder</button>
       <button type="button" role="tab" class="dev-tab" id="devTabAnswers" aria-selected="false">Answers</button>
@@ -113,10 +112,10 @@
         <button type="button" class="quiz-next" id="devQuizNext">New question &#8635;</button>
       </article>
     </section>
+    </div>
   </section>
 </main>
 
-<script src="js/route-bg.js"></script>
 <script src="data/pokemon-stats.js?v=3"></script>
 <script src="data/popularity-survey-2019.js"></script>
 <script src="data/popularity-bulbapedia-2026.js"></script>

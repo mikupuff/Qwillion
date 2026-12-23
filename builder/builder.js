@@ -7,6 +7,7 @@
   // - by the Worker itself (e.g. from a phone), where you unlock it with the
   //   dev password and the page calls the API directly with a dev token,
   //   kept for this tab only (sessionStorage) until it expires.
+  // Until then only the password box shows: no tabs, no questions, no answers.
   // Either way the API keeps each daily hidden until midnight on its date
   // (in the API's release timezone).
 
@@ -15,6 +16,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var targetEl = $("builderTarget");
+  var appEl = $("builderApp"); // all of the tools, hidden while locked
+  var opened = false;          // unlocked and connected at least once
   var tabBuilder = $("devTabBuilder");
   var tabPractice = $("devTabPractice");
   var builderPanel = $("devBuilderPanel");
@@ -110,12 +113,17 @@
       targetEl.classList.toggle("dev-warn", st.target === "live");
       return refreshScheduled();
     }).then(function () {
+      opened = true;
+      appEl.hidden = false;
       // Default to tomorrow, or the first day after it with nothing published.
       var d = addDays(serverToday, 1);
       while (publishedDates.indexOf(d) !== -1) d = addDays(d, 1);
       dateEl.value = d;
       onDateChange();
-      setInterval(renderGoLive, 30000);
+      setInterval(function () {
+        renderGoLive();
+        if (direct && !savedToken()) unlock(); // the session ran out: lock again
+      }, 30000);
     }).catch(function (err) {
       targetEl.textContent = err.message;
       targetEl.classList.add("dev-error");
@@ -521,8 +529,9 @@
     if (unlocking) return unlocking;
     unlocking = new Promise(function (resolve) {
       var before = targetEl.textContent;
+      appEl.hidden = true;
       loginForm.hidden = false;
-      targetEl.textContent = "Locked. Type the dev password to publish.";
+      targetEl.textContent = "Locked. Type the dev password.";
       passwordEl.focus();
       loginForm.onsubmit = function (e) {
         e.preventDefault();
@@ -535,6 +544,7 @@
           loginForm.onsubmit = null;
           targetEl.textContent = before;
           unlocking = null;
+          appEl.hidden = !opened;
           resolve();
         }, function (err) {
           loginStatus.textContent = err.message;

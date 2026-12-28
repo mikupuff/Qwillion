@@ -4,8 +4,10 @@
 // patch note (data/updates.js) whatever its date, so an update can be tried
 // as soon as it's deployed, hours before it goes live. It can be replayed as
 // often as you like and never counts: no answers are sent and nothing is
-// saved over your real game. Autocomplete (in the bar at the top) catches a
-// random valid answer for every question left, straight to the end screen.
+// saved over your real game or account: its catches are kept apart
+// (under PREFIX), so the Profile and Pokédex show only playtests.
+// Autocomplete (in the bar at the top) catches a random valid answer for
+// every question left, straight to the end screen.
 //
 // Only for you: it needs the builder's login. On the Worker that's the dev
 // token the builder keeps for its tab (sessionStorage); on the local builder
@@ -21,6 +23,7 @@
   if (!mode) return;
 
   var TOKEN_KEY = "qwillion:builderToken"; // same as builder/builder.js
+  var PREFIX = "qwillion:playtest:";
 
   function devToken() {
     try {
@@ -50,7 +53,7 @@
   });
 
   // run-quiz-ui.js sets autocomplete once the game is up.
-  var playtest = window.QWILLION_PLAYTEST = { mode: mode, date: mode === "day" ? value : null, api: api, ready: ready, autocomplete: null };
+  var playtest = window.QWILLION_PLAYTEST = { mode: mode, date: mode === "day" ? value : null, api: api, ready: ready, prefix: PREFIX, autocomplete: null };
 
   function banner() {
     var bar = document.createElement("div");

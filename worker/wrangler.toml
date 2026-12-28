@@ -21,6 +21,16 @@ ALLOWED_ORIGINS = "https://mikupuff.github.io,http://localhost:8787,http://127.0
 # Each daily goes live at midnight in this timezone, for every player at once.
 # (IANA name, e.g. America/New_York, America/Los_Angeles, Europe/London.)
 RELEASE_TZ = "America/Chicago"
+# Player accounts (src/accounts.js): the Firebase project whose sign-ins are
+# accepted. Keep in step with QWILLION_FIREBASE in js/config.js. Empty turns
+# accounts off.
+FIREBASE_PROJECT_ID = "qwillion-e8502"
+
+# Workers Cache: Cloudflare answers repeat reads (src/index.js, shared()) without
+# running the Worker, and sends one request through when many ask at once.
+# Everything not marked cacheable there is no-store.
+[cache]
+enabled = true
 
 # Rate limits per network (key chosen in src/index.js). period is 10 or 60 s.
 [[ratelimits]]
@@ -40,3 +50,43 @@ crons = ["17 10 * * *"]
 # Secrets (not in this file): DEV_PASSWORD, IP_SALT (random, for hashing network addresses)
 #   local:  worker/.dev.vars  ->  DEV_PASSWORD=...  and  IP_SALT=...
 #   live:   npx wrangler secret put DEV_PASSWORD   (and IP_SALT)
+
+# ---------- Preview Worker (npx wrangler deploy --env preview) ----------
+# qwillion-preview.<you>.workers.dev: the builder, with its Playtest tab, for
+# features that aren't released yet. It has a database of its own, so nothing
+# published, changed or deleted there reaches the live game. It records no
+# answers (PREVIEW below), and its game page only opens in playtest (anything
+# else goes to /builder/).
+# Deploy it from the branch being tested; the live Worker is untouched.
+# Its own secret: npx wrangler secret put DEV_PASSWORD --env preview
+[env.preview]
+name = "qwillion-preview"
+triggers = { crons = [] }
+
+[env.preview.assets]
+directory = ".."
+binding = "ASSETS"
+run_worker_first = true
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "qwillion-preview"
+# From: npx wrangler d1 create qwillion-preview. Never the live database's id.
+database_id = "ebfaf663-b533-4d3f-82d4-e91f5700a83c"
+migrations_dir = "migrations"
+
+[env.preview.vars]
+ALLOWED_ORIGINS = ""
+RELEASE_TZ = "America/Chicago"
+FIREBASE_PROJECT_ID = ""
+PREVIEW = "true"
+
+[[env.preview.ratelimits]]
+name = "ANSWER_LIMITER"
+namespace_id = "1003"
+simple = { limit = 60, period = 60 }
+
+[[env.preview.ratelimits]]
+name = "LOGIN_LIMITER"
+namespace_id = "1004"
+simple = { limit = 5, period = 60 }

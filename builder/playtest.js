@@ -68,4 +68,13 @@
   document.getElementById("playtestRandom").addEventListener("click", function () {
     location.href = "/?playtest=random";
   });
+  document.getElementById("playtestReset").addEventListener("click", function () {
+    var n = 0;
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf("qwillion:playtest:") === 0) { localStorage.removeItem(k); n++; }
+      });
+    } catch (e) {}
+    statusEl.textContent = n ? "Cleared " + n + " playtest " + (n === 1 ? "play" : "plays") + "." : "No playtest catches to clear.";
+  });
 })();

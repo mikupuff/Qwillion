@@ -6,3 +6,6 @@
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex
   Cache-Control: no-store
+
+/*
+  X-Content-Type-Options: nosniff

@@ -109,7 +109,8 @@
     rollAllMasters();
     renderAllSlots();
     connect().then(function (st) {
-      targetEl.textContent = "Publishing to " + st.api + (st.target === "live" ? " (the live site)" : " (local test API)");
+      targetEl.textContent = "Publishing to " + st.api + (st.target === "live" ? " (the live site)"
+        : st.target === "preview" ? " (preview, not the live site)" : " (local test API)");
       targetEl.classList.toggle("dev-warn", st.target === "live");
       return refreshScheduled();
     }).then(function () {
@@ -220,6 +221,11 @@
     if (spec.kind === "color") {
       return selectHtml("color", options.colors.map(function (c) { return { key: c.key, label: c.label + " (" + c.count + ")" }; }), spec.color);
     }
+    if (spec.kind === "weak" || spec.kind === "immune") {
+      var matchups = spec.kind === "weak" ? options.weak[spec.times] : options.immune;
+      return (spec.kind === "weak" ? selectHtml("times", [{ key: 2, label: "any weakness" }, { key: 4, label: "4x only" }], spec.times) : "") +
+        selectHtml("type", matchups.map(function (t) { return { key: t.key, label: t.label + " (" + t.count + ")" }; }), spec.type);
+    }
     if (spec.kind === "category") return selectHtml("category", options.categories, spec.category);
     if (spec.kind === "trainer") return selectHtml("who", options.trainers, spec.who);
     if (spec.kind === "region") return selectHtml("region", options.regions, spec.region);
@@ -229,7 +235,7 @@
       var first = spec.types[0];
       var firstInfo = options.types.filter(function (t) { return t.key === first; })[0];
       var second = [];
-      if (firstInfo.hasMonotype) second.push({ key: "", label: "(none — mono-type)" });
+      if (firstInfo.hasMonotype) second.push({ key: "", label: "(none, one type only)" });
       quiz.dualPartnersOf(first).forEach(function (t) { second.push({ key: t, label: t.charAt(0).toUpperCase() + t.slice(1) }); });
       return selectHtml("type1", options.types, first) + " / " + selectHtml("type2", second, spec.types[1] || "");
     }
@@ -239,11 +245,33 @@
   // Each question's Master Ball answer is picked here, once, and saved with
   // the daily (spec.master), so it never moves while the day is played. It's
   // picked again whenever the question changes, never the same as another
-  // question's, and never shown (so you can play your own dailies).
+  // question's, not one from a day close to this one if it can be helped,
+  // and never shown (so you can play your own dailies).
+  var RECENT_DAYS = 60; // each side of the date being built
+  var mastersByDate = {}; // from the API: {date: [ids]}
+  var playerHistory = null; // from the API: what players have answered so far (see setAllTimePicks)
+
+  // Nearest day first.
+  function recentMasters() {
+    var date = dateEl.value;
+    if (!date) return [];
+    var from = addDays(date, -RECENT_DAYS), to = addDays(date, RECENT_DAYS);
+    return Object.keys(mastersByDate).filter(function (d) {
+      return d !== date && d >= from && d <= to;
+    }).sort(function (a, b) {
+      return Math.abs(daysBetween(date, a)) - Math.abs(daysBetween(date, b));
+    }).reduce(function (ids, d) { return ids.concat(mastersByDate[d]); }, []);
+  }
+
   function rollMaster(i) {
     var taken = specs.filter(function (s, j) { return j !== i && s.master; }).map(function (s) { return s.master; });
     var id = null;
-    try { id = quiz.pickMaster(specs[i], taken); } catch (err) { /* shown as an error in the preview */ }
+    // Ranked with what players really answer, or an answer everyone has
+    // caught on to would still look rare. (The previews leave it out.)
+    var keepAllTime = quiz.allTime;
+    quiz.setAllTimePicks(playerHistory);
+    try { id = quiz.pickMaster(specs[i], taken, recentMasters()); } catch (err) { /* shown as an error in the preview */ }
+    quiz.allTime = keepAllTime;
     if (id) specs[i].master = id;
     else delete specs[i].master;
   }
@@ -294,12 +322,19 @@
       '<ul class="dev-tiers">' + rows + "</ul>";
   }
 
+  // A day made with a structure that's since been retired still shows it.
+  function kindChoices(current) {
+    var kinds = options.kinds.map(function (k) { return { key: k.kind, label: k.label }; });
+    if (!kinds.some(function (k) { return k.key === current; })) kinds.unshift({ key: current, label: "Retired: " + current });
+    return kinds;
+  }
+
   function slotHtml(i) {
     var spec = specs[i];
     return '<div class="dev-slot-head"><span class="quiz-kicker">Question ' + (i + 1) + "</span>" +
         '<button type="button" class="dev-chip" data-role="random" title="Randomize this question">&#8635; random</button></div>' +
       '<label class="dev-field"><span class="dev-label">Structure</span>' +
-        selectHtml("kind", options.kinds.map(function (k) { return { key: k.kind, label: k.label }; }), spec.kind) + "</label>" +
+        selectHtml("kind", kindChoices(spec.kind), spec.kind) + "</label>" +
       '<div class="dev-params">' + paramsHtml(spec) + "</div>" +
       '<div class="dev-preview">' + previewHtml(spec) + "</div>";
   }
@@ -359,6 +394,12 @@
     else if (role === "value") spec.value = parseValue(spec, v);
     else if (role === "region") spec.region = v;
     else if (role === "type") spec.type = v;
+    else if (role === "times") {
+      spec.times = Number(v);
+      // Not every type has 4x answers: fall back to the first that does.
+      var fits = options.weak[spec.times];
+      if (!fits.some(function (t) { return t.key === spec.type; })) spec.type = fits[0].key;
+    }
     else if (role === "stage") spec.stage = Number(v);
     else if (role === "type1") {
       var info = options.types.filter(function (t) { return t.key === v; })[0];
@@ -404,6 +445,14 @@
     for (var i = 0; i < GAME_LENGTH; i++) specs[i] = quiz.randomSpec();
     rollAllMasters();
     renderAllSlots();
+  });
+
+  // For a published day whose Master Balls got out, or were picked before a
+  // rule change: new ones, same questions. Still has to be published.
+  $("dailyNewMasters").addEventListener("click", function () {
+    rollAllMasters();
+    renderAllSlots();
+    statusEl.textContent = "Picked six new Master Balls. Publish to use them.";
   });
 
   // Problems with the current six. Errors block publishing; warnings don't.
@@ -455,9 +504,14 @@
   // ---------- Dates and publishing ----------
 
   function refreshScheduled() {
-    return api("GET", "/api/daily")
-      .then(function (body) {
+    var history = api("GET", "/api/daily/current")
+      .then(function (game) { playerHistory = game.allTime || null; })
+      .catch(function () { /* none published yet: the lists alone rank answers */ });
+    return Promise.all([api("GET", "/api/daily"), history])
+      .then(function (replies) {
+        var body = replies[0];
         publishedDates = body.dates || [];
+        mastersByDate = body.masters || {};
         serverToday = body.today;
         releaseTz = body.releaseTimeZone;
         var upcoming = publishedDates.filter(function (d) { return d >= serverToday; });
@@ -485,6 +539,8 @@
     statusEl.textContent = "";
     if (!isPublished) {
       dateNote.textContent = date ? "Nothing published for " + date + " yet." : "";
+      rollAllMasters(); // by this date's rules, away from its neighbours'
+      renderAllSlots(); // the previews go by the date too
       renderWarnings();
       return;
     }
@@ -563,7 +619,7 @@
       direct = true;
       return unlock().then(function () {
         var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-        return { api: location.origin, target: local ? "local" : "live" };
+        return { api: location.origin, target: local ? "local" : /^qwillion-preview\./.test(location.hostname) ? "preview" : "live" };
       });
     });
   }

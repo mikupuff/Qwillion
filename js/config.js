@@ -13,6 +13,18 @@ window.qwillionReleaseToday = function () {
     .format(new Date());
 };
 
+// Player accounts sign in with Firebase Auth (Google). Paste
+// the web app config from the Firebase console (Project settings -> Your
+// apps) here; null leaves sign-in off and the profile works on this device
+// only. Its projectId must match FIREBASE_PROJECT_ID in worker/wrangler.toml.
+// These values aren't secret: every Firebase web app ships them to browsers.
+window.QWILLION_FIREBASE = {
+  apiKey: "AIzaSyDc2cAHPKjWXH4bGZOGb_FOYrRTasPDm4w",
+  authDomain: "qwillion-e8502.firebaseapp.com",
+  projectId: "qwillion-e8502",
+  appId: "1:330343633932:web:25db910207ba0752ae8a29"
+};
+
 window.QWILLION_API =/\.github\.io$/.test(location.hostname)
   ? "https://qwillion-api.qwillion-api.workers.dev"
   : "";

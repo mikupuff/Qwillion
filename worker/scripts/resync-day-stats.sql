@@ -18,3 +18,5 @@ INSERT INTO day_stats (date, picks)
     GROUP BY date, question
   )
   GROUP BY date;
+-- Worked out from day_stats; made again when next needed.
+DELETE FROM all_time_days;

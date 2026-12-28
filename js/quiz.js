@@ -103,15 +103,17 @@
     return names;
   }
 
-  // Higher/lower stat questions stay the most common. Exact type match
+  // Exact type match
   // ("is X/Y type") is kept intentionally light since most types have far
   // more valid dual-type partners than a single monotype option, which
   // otherwise buries monotype questions under dual-type ones; "has X type"
   // (any Pokemon containing that type, mono or dual) covers that simpler,
   // more common case instead.
   // Question structures, as offered in the dev-mode daily builder.
+  // Retired (2026-12-26), as most fans can't know the answers: "stat",
+  // "type-stat", "type-region", "stat-compare" and "balanced". buildQuestion
+  // still knows them, so past dailies that used them keep their results.
   var QUESTION_KINDS = [
-    { kind: "stat", label: "Stat higher/lower than" },
     { kind: "region", label: "Originated in region" },
     { kind: "type-has", label: "Has type" },
     { kind: "type-exact", label: "Is exactly type(s)" },
@@ -120,20 +122,20 @@
     { kind: "has-mega", label: "Has a Mega Evolution" },
     { kind: "bst", label: "Base stat total higher/lower than" },
     { kind: "top-stat", label: "Highest stat is" },
-    { kind: "type-region", label: "Type + region" },
-    { kind: "type-stat", label: "Type + stat" },
     { kind: "size", label: "Height or weight" },
     { kind: "ability", label: "Can have ability" },
     { kind: "category", label: "Category (Legendary, starter, evolves by trade…)" },
     { kind: "trainer", label: "Used by a trainer (Ash, Gym Leaders…)" },
-    { kind: "stat-compare", label: "One stat higher than another" },
     { kind: "letter", label: "Name starts with a letter" },
     { kind: "color", label: "Pokédex colour" },
-    { kind: "move", label: "Can learn move" }
+    { kind: "move", label: "Can learn move" },
+    { kind: "weak", label: "Weak to a type (2x or 4x)" },
+    { kind: "immune", label: "Can be immune to a type" },
+    { kind: "one-weakness", label: "Has only one weakness" },
+    { kind: "one-ability", label: "Has only one possible ability" }
   ];
 
   var QUESTION_KIND_WEIGHTS = [
-    { kind: "stat", weight: 0.20 },
     { kind: "region", weight: 0.18 },
     { kind: "type-has", weight: 0.20 },
     { kind: "type-exact", weight: 0.15 },
@@ -142,17 +144,62 @@
     { kind: "has-mega", weight: 0.12 },
     { kind: "bst", weight: 0.08 },
     { kind: "top-stat", weight: 0.06 },
-    { kind: "type-region", weight: 0.08 },
-    { kind: "type-stat", weight: 0.06 },
     { kind: "size", weight: 0.06 },
     { kind: "ability", weight: 0.05 },
     { kind: "category", weight: 0.14 },
     { kind: "trainer", weight: 0.08 },
-    { kind: "stat-compare", weight: 0.04 },
     { kind: "letter", weight: 0.06 },
     { kind: "color", weight: 0.05 },
-    { kind: "move", weight: 0.06 }
+    { kind: "move", weight: 0.06 },
+    { kind: "weak", weight: 0.08 },
+    { kind: "immune", weight: 0.06 },
+    { kind: "one-weakness", weight: 0.03 },
+    { kind: "one-ability", weight: 0.03 }
   ];
+
+  // What each attacking type does to each defending type, where it isn't 1x.
+  var TYPE_CHART = {
+    normal: { rock: 0.5, ghost: 0, steel: 0.5 },
+    fire: { fire: 0.5, water: 0.5, grass: 2, ice: 2, bug: 2, rock: 0.5, dragon: 0.5, steel: 2 },
+    water: { fire: 2, water: 0.5, grass: 0.5, ground: 2, rock: 2, dragon: 0.5 },
+    electric: { water: 2, electric: 0.5, grass: 0.5, ground: 0, flying: 2, dragon: 0.5 },
+    grass: { fire: 0.5, water: 2, grass: 0.5, poison: 0.5, ground: 2, flying: 0.5, bug: 0.5, rock: 2, dragon: 0.5, steel: 0.5 },
+    ice: { fire: 0.5, water: 0.5, grass: 2, ice: 0.5, ground: 2, flying: 2, dragon: 2, steel: 0.5 },
+    fighting: { normal: 2, ice: 2, poison: 0.5, flying: 0.5, psychic: 0.5, bug: 0.5, rock: 2, ghost: 0, dark: 2, steel: 2, fairy: 0.5 },
+    poison: { grass: 2, poison: 0.5, ground: 0.5, rock: 0.5, ghost: 0.5, steel: 0, fairy: 2 },
+    ground: { fire: 2, electric: 2, grass: 0.5, poison: 2, flying: 0, bug: 0.5, rock: 2, steel: 2 },
+    flying: { electric: 0.5, grass: 2, fighting: 2, bug: 2, rock: 0.5, steel: 0.5 },
+    psychic: { fighting: 2, poison: 2, psychic: 0.5, dark: 0, steel: 0.5 },
+    bug: { fire: 0.5, grass: 2, fighting: 0.5, poison: 0.5, flying: 0.5, psychic: 2, ghost: 0.5, dark: 2, steel: 0.5, fairy: 0.5 },
+    rock: { fire: 2, ice: 2, fighting: 0.5, ground: 0.5, flying: 2, bug: 2, steel: 0.5 },
+    ghost: { normal: 0, psychic: 2, ghost: 2, dark: 0.5 },
+    dragon: { dragon: 2, steel: 0.5, fairy: 0 },
+    dark: { fighting: 0.5, psychic: 2, ghost: 2, dark: 0.5, fairy: 0.5 },
+    steel: { fire: 0.5, water: 0.5, electric: 0.5, ice: 2, rock: 2, steel: 0.5, fairy: 2 },
+    fairy: { fire: 0.5, fighting: 2, poison: 0.5, dragon: 2, dark: 2, steel: 0.5 }
+  };
+
+  // Damage an attacking type does to a Pokemon, by its typing alone.
+  function damageTo(p, attack) {
+    return p.types.reduce(function (x, t) {
+      var m = TYPE_CHART[attack][t];
+      return x * (m === undefined ? 1 : m);
+    }, 1);
+  }
+
+  // Abilities that block every damaging move of a type, by ability id.
+  // Wonder Guard (25) is worked out from the typing instead: it blocks
+  // whatever isn't super effective.
+  var IMMUNITY_ABILITIES = {
+    ground: [26, 297],          // Levitate, Earth Eater
+    fire: [18, 273],            // Flash Fire, Well-Baked Body
+    water: [11, 114, 87],       // Water Absorb, Storm Drain, Dry Skin
+    electric: [10, 31, 78],     // Volt Absorb, Lightning Rod, Motor Drive
+    grass: [157]                // Sap Sipper
+  };
+  var WONDER_GUARD = 25;
+  // Weakness and immunity questions are only offered with this many answers.
+  var MATCHUP_POOL_MIN = 4;
 
   // Random move questions only use moves with a pool this size.
   var MOVE_POOL_MIN = 6;
@@ -253,15 +300,25 @@
     shareCard: "2026-12-10", // the Share button on the end screen (js/share.js); not gameplay, just launched with it
     commonPool: "2026-12-11", // COMMON_PICK_MIN_POOL above: no crowd Poké Balls on questions with 50 or fewer answers
     ballMix: "2026-12-11", // BALL_MIX_CEILING and MIN_ULTRA_BALLS below: more Great/Ultra Balls, and always a few Ultra Balls
+    profiles: "2026-12-28", // the Profile screen and sign-in (js/profile.js); not gameplay, just launched with it
+    dexPartners: "2026-12-28", // your partner can be any Pokémon in your Pokédex (js/skins.js)
+    shinies: "2026-12-28", // a catch can be shiny, more often the rarer its ball (shinyOdds in TIER_DEFS)
+    pokedex: "2026-12-28", // the Pokédex of everything you've caught (js/pokedex.js)
     answerModes: "2026-12-11", // Most common / Rarest on the end screen's answers, and search as you type (js/run-quiz-ui.js)
-    namedSlots: "2026-12-11" // assignPoolTiers' named: answers nobody has given today take up less of the ball slots
+    namedSlots: "2026-12-11", // assignPoolTiers' named: answers nobody has given today take up less of the ball slots
+    steadyMix: "2026-12-28", // STEADY_MIX_CEILING below: answers keep their worth as the day's picks come in
+    masterMix: "2026-12-28", // MASTER_MIX_* below: a wider, more even choice of Master Ball
+    nameSuggest: "2026-12-28", // Pokémon names suggested as you type a guess (js/suggest.js)
+    timedRuns: "2026-12-28" // QUESTION_SECONDS per question, Easy mode, and the score curve (js/run-quiz-ui.js, js/curve.js)
   };
 
   // Playtest mode (js/playtest.js, opened from the builder) previews every
-  // rule as soon as it's deployed, released or not.
+  // rule as soon as it's deployed, released or not, except the ones listed here.
+  var PLAYTEST_SKIPS = {};
+
   function ruleOn(rule, date) {
     var g = typeof window !== "undefined" ? window : {};
-    if (g.QWILLION_PLAYTEST) return true;
+    if (g.QWILLION_PLAYTEST && !PLAYTEST_SKIPS[rule]) return true;
     return !!date && date >= RULES_FROM[rule];
   }
 
@@ -294,12 +351,13 @@
   // to 65%, and Poké Ball the remaining (most popular) 35%.
   // Points per ball, in the spirit of Krillion's rarity scoring
   // (10 / 30 / 60 / 85 / 100). Each point is also 10 "steps" along the route.
+  // shinyOdds: a catch in that ball is shiny 1 time in this many (shinies rule).
   var TIER_DEFS = [
-    { key: "poke", points: 10, label: "Poké Ball", sprite: "assets/balls/poke-ball.png", description: "common answer.", color: "#ff4444" },
-    { key: "premier", points: 30, label: "Premier Ball", sprite: "assets/balls/premier-ball.png", description: "solid pick.", color: "#ffb3c6" },
-    { key: "great", points: 60, label: "Great Ball", sprite: "assets/balls/great-ball.png", description: "good find.", color: "#4fa3e3" },
-    { key: "ultra", points: 85, label: "Ultra Ball", sprite: "assets/balls/ultra-ball.png", description: "rare pull.", color: "#ffcc33" },
-    { key: "master", points: 100, label: "Master Ball", sprite: "assets/balls/master-ball.png", description: "rarest answer.", color: "#c77dff" }
+    { key: "poke", points: 10, shinyOdds: 500, label: "Poké Ball", sprite: "assets/balls/poke-ball.png", description: "common answer.", color: "#ff4444" },
+    { key: "premier", points: 30, shinyOdds: 300, label: "Premier Ball", sprite: "assets/balls/premier-ball.png", description: "solid pick.", color: "#ffb3c6" },
+    { key: "great", points: 60, shinyOdds: 150, label: "Great Ball", sprite: "assets/balls/great-ball.png", description: "good find.", color: "#4fa3e3" },
+    { key: "ultra", points: 85, shinyOdds: 50, label: "Ultra Ball", sprite: "assets/balls/ultra-ball.png", description: "rare pull.", color: "#ffcc33" },
+    { key: "master", points: 100, shinyOdds: 3, label: "Master Ball", sprite: "assets/balls/master-ball.png", description: "rarest answer.", color: "#c77dff" }
   ];
   var MASTER_BALL_COUNT = 1;
   var CUMULATIVE_CEILING = { ultra: 0.10, great: 0.25, premier: 0.65 };
@@ -312,6 +370,13 @@
   // they come out of the Premier and Poké Balls.
   var BALL_MIX_CEILING = { ultra: 0.115, great: 0.29, premier: 0.67 };
   var MIN_ULTRA_BALLS = 3;
+  // From the steadyMix rule, those shares widen as today's picks take over the
+  // score, from BALL_MIX_CEILING with none to these at their most. Without it
+  // the same answers were worth about a quarter less late in the day than
+  // early on, which isn't fair on a score curve. Tuned on the dailies of
+  // 2026-12-12 to 27.
+  var STEADY_MIX_CEILING = { ultra: 0.30, great: 0.56, premier: 0.88 };
+  var STEADY_MIX_CURVE = 3; // above 1: little widening early in the day, most of it late
 
   // The Master Ball answer (lockedMaster rule) is chosen once, when the
   // question is made, at random from every answer whose popularity score is
@@ -321,7 +386,36 @@
   // stores it in its spec as "master"; one without it (published before the
   // builder picked them) gets one from a seed made of its date, so every
   // player still gets the same one.
+  // From the masterMix rule the choice is much wider, so it can't be guessed
+  // from the last few days:
+  // - any answer within MASTER_MIX_MARGIN of the most obscure one can be it,
+  //   and at least the MASTER_MIX_MIN most obscure, but never one from the
+  //   more popular half of the question's answers;
+  // - Gen 7-9 Pokemon (regional forms too) crowd the obscure end, so first
+  //   it's decided whether it's one of them, with a chance of their share of
+  //   the answers but at most MASTER_MIX_NEW_CHANCE, and none once a game has
+  //   MASTER_MIX_NEW_MAX. A question with no other rare answers (Paldea,
+  //   Ultra Beasts) still gets one;
+  // - the builder leaves out the Master Balls of the days around it (recent),
+  //   nearest first: on a small question, where that would leave fewer than
+  //   MASTER_MIX_FRESH_MIN rare answers to pick from, the furthest away come
+  //   back in first;
+  // - forms that share a species' name (Female Oinkologne, Therian Tornadus)
+  //   aren't picked if anything else can be: typing the plain name gives the
+  //   usual form, so knowing the Pokémon wouldn't be enough. Regional forms
+  //   are fair game;
+  // - the builder also ranks by what players really answered (setAllTimePicks),
+  //   so an answer they've caught on to stops being a candidate.
+  // The game itself never sees today's: the API sends master: null until the
+  // next day, and says which ball each throw was (see hiddenMaster).
+  var RANDOM_POOL_MIN = 12;
   var MASTER_TIE_MARGIN = 0.02;
+  var MASTER_MIX_MARGIN = 0.12;
+  var MASTER_MIX_MIN = 6;
+  var MASTER_MIX_FRESH_MIN = 3;
+  var MASTER_MIX_NEW_CHANCE = 0.25;
+  var MASTER_MIX_NEW_MAX = 2;
+  var LAST_OLDER_ID = 721; // the last Gen 6 Pokemon
 
   function randInt(n) {
     return Math.floor(Math.random() * n);
@@ -355,6 +449,37 @@
       .sort(function (a, b) { return a - b; }); // a fixed order, so a seed always lands the same
   }
 
+  // The masterMix version of masterCandidates. isNew(id): a Gen 7-9 Pokemon.
+  // recent: ids that were Master Balls on nearby days, nearest first. rand: 0-1.
+  function mixedMasterCandidates(pool, taken, recent, isNew, rand) {
+    var ranked = pool.slice().sort(function (a, b) { return b.popularityScore - a.popularityScore || a.id - b.id; });
+    // Never from the popular half (unless every rare answer is taken).
+    var rare = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 2)));
+    var without = function (list, ids) { return list.filter(function (e) { return !ids.has(e.id); }); };
+    var left = without(rare, taken);
+    if (!left.length) left = without(ranked, taken);
+    if (!left.length) left = ranked;
+    var need = Math.min(MASTER_MIX_FRESH_MIN, left.length);
+    for (var keep = recent.length; keep > 0; keep = Math.floor(keep * 0.75)) {
+      var fresh = without(left, new Set(recent.slice(0, keep)));
+      if (fresh.length >= need) { left = fresh; break; }
+    }
+
+    var newer = left.filter(function (e) { return isNew(e.id); });
+    var older = left.filter(function (e) { return !isNew(e.id); });
+    var newTaken = 0;
+    taken.forEach(function (id) { if (isNew(id)) newTaken++; });
+    var share = pool.filter(function (e) { return isNew(e.id); }).length / pool.length;
+    var chance = newTaken >= MASTER_MIX_NEW_MAX ? 0 : Math.min(share, MASTER_MIX_NEW_CHANCE);
+    var roll = rand();
+    var from = !older.length ? newer : !newer.length ? older : roll < chance ? newer : older;
+    var top = from[0].popularityScore;
+    return from
+      .filter(function (e, i) { return i < MASTER_MIX_MIN || e.popularityScore >= top - MASTER_MIX_MARGIN; })
+      .map(function (e) { return e.id; })
+      .sort(function (a, b) { return a - b; });
+  }
+
   function pickWeightedKind() {
     var total = QUESTION_KIND_WEIGHTS.reduce(function (sum, e) { return sum + e.weight; }, 0);
     var roll = Math.random() * total;
@@ -386,7 +511,7 @@
 
   // ---------- Autocorrect ----------
   // A guess that matches no name is read as the closest name, if it's close
-  // enough to be a typo: no AI, just counting edits. An edit is one letter
+  // enough to be a typo, by counting edits. An edit is one letter
   // added, dropped or changed, or two neighbours swapped ("pikahcu"). How
   // many edits are allowed grows with the guess's length, and none for three
   // letters or fewer, so spam and short words don't turn into Pokémon. If two
@@ -431,6 +556,10 @@
     return "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/" + id + ".png";
   }
 
+  function shinySpriteUrl(id) {
+    return "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/shiny/" + id + ".png";
+  }
+
   function tierDefByKey(key) {
     for (var i = 0; i < TIER_DEFS.length; i++) {
       if (TIER_DEFS[i].key === key) return TIER_DEFS[i];
@@ -445,13 +574,16 @@
   // masterId (optional): the Master Ball answer, whatever its rank; the rest
   // are ranked below it.
   // ballMix (optional): the ballMix rule is on.
+  // hiddenMaster (optional): the Master Ball isn't known here, so nothing is
+  // one: the most obscure answers are Ultra Balls.
   // named (optional, namedSlots rule): { ids: Set of the ids players have
-  // given today, share: how much of a ball slot each other answer takes up }.
+  // given today, share: how much of a ball slot each other answer takes up,
+  // ceiling: each ball's share of the slots, if not BALL_MIX_CEILING }.
   // Today's picks make the answers nobody has given look the most obscure, so
   // left alone they'd fill every rare slot and no real answer could get an
   // Ultra Ball. So the unnamed answers take up less of a slot the more
   // players have finished, and each ball keeps the same share of the slots.
-  function assignPoolTiers(pool, forcePoke, masterId, ballMix, named) {
+  function assignPoolTiers(pool, forcePoke, masterId, ballMix, named, hiddenMaster) {
     var sorted = pool.slice().sort(function (a, b) { return b.popularityScore - a.popularityScore; });
     var n = sorted.length;
     var slotsOf = function (entry) { return named.ids.has(entry.id) || entry.id === masterId ? 1 : named.share; };
@@ -460,10 +592,11 @@
     // The last rank (1 = most obscure) of each ball under the ballMix rule.
     var lastRank = null;
     if (ballMix) {
+      var ceiling = (named && named.ceiling) || BALL_MIX_CEILING;
       var upTo = function (share) { return Math.floor(share * n + 1e-9); };
-      var ultraEnd = Math.max(upTo(BALL_MIX_CEILING.ultra), masterCount + Math.min(MIN_ULTRA_BALLS, Math.floor((n - masterCount) / 2)));
-      var greatEnd = Math.max(upTo(BALL_MIX_CEILING.great), ultraEnd + upTo(BALL_MIX_CEILING.great) - upTo(BALL_MIX_CEILING.ultra));
-      lastRank = { ultra: ultraEnd, great: greatEnd, premier: Math.max(upTo(BALL_MIX_CEILING.premier), greatEnd) };
+      var ultraEnd = Math.max(upTo(ceiling.ultra), masterCount + Math.min(MIN_ULTRA_BALLS, Math.floor((n - masterCount) / 2)));
+      var greatEnd = Math.max(upTo(ceiling.great), ultraEnd + upTo(ceiling.great) - upTo(ceiling.ultra));
+      lastRank = { ultra: ultraEnd, great: greatEnd, premier: Math.max(upTo(ceiling.premier), greatEnd) };
     }
     var locked = masterId != null && sorted.some(function (e) { return e.id === masterId; });
     if (locked) {
@@ -483,7 +616,7 @@
       var rarityFraction = rank / n;
       var key;
       if (forcePoke && forcePoke.has(entry.id)) key = "poke";
-      else if (rank <= masterCount) key = "master";
+      else if (rank <= masterCount) key = hiddenMaster ? "ultra" : "master";
       else if (lastRank) key = rank <= lastRank.ultra ? "ultra" : rank <= lastRank.great ? "great" : rank <= lastRank.premier ? "premier" : "poke";
       else if (rarityFraction <= CUMULATIVE_CEILING.ultra) key = "ultra";
       else if (rarityFraction <= CUMULATIVE_CEILING.great) key = "great";
@@ -719,6 +852,9 @@
   //   { kind: "letter", letter: "Q" }
   //   { kind: "color", color: "pink" }
   //   { kind: "move", move: "57" }            (move id, see data/pokemon-moves.js)
+  //   { kind: "weak", type: "ice", times: 2 | 4 }   (2 = weak at all, 4 = only 4x)
+  //   { kind: "immune", type: "ground" }   (by typing or by an ability)
+  //   { kind: "one-weakness" }, { kind: "one-ability" }, { kind: "balanced" }
   // Random questions pick a spec first and then build from it, so a daily
   // game (a list of six hand-picked specs) runs through exactly the same
   // code as a random run.
@@ -793,6 +929,16 @@
       var moves = this.moveOptions().filter(function (m) { return m.count >= MOVE_POOL_MIN && m.count <= MOVE_POOL_MAX; });
       return { kind: kind, move: moves[randInt(moves.length)].key };
     }
+    if (kind === "weak") {
+      var times = Math.random() < 0.5 ? 2 : 4;
+      var weakTypes = this.weakOptions(times);
+      return { kind: kind, type: weakTypes[randInt(weakTypes.length)].key, times: times };
+    }
+    if (kind === "immune") {
+      var immuneTypes = this.immuneOptions();
+      return { kind: kind, type: immuneTypes[randInt(immuneTypes.length)].key };
+    }
+    if (kind === "one-weakness" || kind === "one-ability" || kind === "balanced") return { kind: kind };
     return { kind: "no-evolve" };
   };
 
@@ -892,6 +1038,16 @@
       case "move":
         if (!this._needMoves().names[spec.move]) throw new Error("Unknown move: " + spec.move);
         generated = this._moveQuestion(spec); break;
+      case "weak":
+        if (this.allTypes.indexOf(spec.type) === -1) throw new Error("Unknown type: " + spec.type);
+        if (spec.times !== 2 && spec.times !== 4) throw new Error("Bad weakness: " + spec.times);
+        generated = this._weakQuestion(spec); break;
+      case "immune":
+        if (this.allTypes.indexOf(spec.type) === -1) throw new Error("Unknown type: " + spec.type);
+        generated = this._immuneQuestion(spec); break;
+      case "one-weakness": generated = this._oneWeaknessQuestion(); break;
+      case "one-ability": generated = this._oneAbilityQuestion(); break;
+      case "balanced": generated = this._balancedQuestion(); break;
       default: throw new Error("Unknown question kind: " + spec.kind);
     }
     generated.kind = spec.kind;
@@ -1211,6 +1367,103 @@
     };
   };
 
+  function typesText(p) { return p.types.map(titleCase).join("/"); }
+
+  QwillionQuiz.prototype._weakQuestion = function (spec) {
+    var type = spec.type, label = titleCase(type), four = spec.times === 4;
+    function matches(p) { return four ? damageTo(p, type) === 4 : damageTo(p, type) > 1; }
+    return {
+      text: four ? "Name a Pokémon that takes 4x damage from " + label + " (going by typing, not abilities)."
+        : "Name a Pokémon that is weak to " + label + " (going by typing, not abilities).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return typesText(p) + " type, takes " + damageTo(p, type) + "x from " + label; },
+      wrongMessage: function (p) {
+        return p.name + " is " + typesText(p) + " type and takes " + damageTo(p, type) + "x damage from " + label + ". Try again.";
+      }
+    };
+  };
+
+  // Why p can be immune to a type: its typing, or the abilities (current or
+  // past) that block it. Null if it can't be.
+  QwillionQuiz.prototype._immunityOf = function (p, type) {
+    var damage = damageTo(p, type);
+    if (damage === 0) return { typing: true, abilities: [] };
+    var blockers = IMMUNITY_ABILITIES[type] || [];
+    var found = this._extraOf(p).a.filter(function (a) {
+      return blockers.indexOf(a) !== -1 || (a === WONDER_GUARD && damage <= 1);
+    });
+    return found.length ? { typing: false, abilities: found } : null;
+  };
+
+  QwillionQuiz.prototype._immuneQuestion = function (spec) {
+    var extra = this._needExtra(), self = this, type = spec.type, label = titleCase(type);
+    function matches(p) { return !!self._immunityOf(p, type); }
+    return {
+      text: "Name a Pokémon that can be immune to " + label + " by its typing OR an ability (hidden and past abilities count, Megas don't).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) {
+        var why = self._immunityOf(p, type);
+        if (why.typing) return "Immune by typing: " + typesText(p);
+        var old = self._extraOf(p).old || [];
+        return "Immune by ability: " + why.abilities.map(function (a) {
+          return extra.abilities[a] + (old.indexOf(a) !== -1 ? " (past games)" : "");
+        }).join(", ");
+      },
+      wrongMessage: function (p) {
+        return p.name + " is " + typesText(p) + " type and has no ability that makes it immune to " + label + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._oneWeaknessQuestion = function () {
+    var types = this.allTypes;
+    function weaknesses(p) { return types.filter(function (t) { return damageTo(p, t) > 1; }); }
+    function matches(p) { return weaknesses(p).length === 1; }
+    return {
+      text: "Name a Pokémon that is weak to only one type (going by typing, not abilities).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return "Only weak to " + titleCase(weaknesses(p)[0]); },
+      wrongMessage: function (p) {
+        return p.name + " is weak to " + weaknesses(p).map(titleCase).join(", ") + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._oneAbilityQuestion = function () {
+    var extra = this._needExtra(), self = this;
+    function current(p) {
+      var e = self._extraOf(p), old = e.old || [];
+      return e.a.filter(function (a) { return old.indexOf(a) === -1; });
+    }
+    function matches(p) { return current(p).length === 1; }
+    return {
+      text: "Name a Pokémon with only one possible ability (hidden abilities count, past ones and Megas don't).",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return "Only ability: " + extra.abilities[current(p)[0]]; },
+      wrongMessage: function (p) {
+        return p.name + " can have " + current(p).map(function (a) { return extra.abilities[a]; }).join(", ") + ". Try again.";
+      }
+    };
+  };
+
+  QwillionQuiz.prototype._balancedQuestion = function () {
+    function matches(p) { return STAT_KEYS.every(function (k) { return p.stats[k] === p.stats.hp; }); }
+    return {
+      text: "Name a Pokémon whose six base stats are all the same.",
+      poolIds: this._idsWhere(matches),
+      checker: matches,
+      detail: function (p) { return "Every base stat is " + p.stats.hp; },
+      wrongMessage: function (p) {
+        var v = STAT_KEYS.map(function (k) { return p.stats[k]; });
+        return p.name + "'s base stats range from " + Math.min.apply(null, v) + " to " + Math.max.apply(null, v) + ". Try again.";
+      }
+    };
+  };
+
   QwillionQuiz.prototype._categoryQuestion = function (spec) {
     var c = categoryDef(spec.category), self = this, matches;
     if (c.fact) {
@@ -1391,12 +1644,28 @@
       trainers: this.trainerOptions(),
       letters: this.letterOptions(),
       colors: this.extra ? this.colorOptions() : [],
-      moves: this._hasMoves() ? this.moveOptions() : []
+      moves: this._hasMoves() ? this.moveOptions() : [],
+      weak: { 2: this.weakOptions(2), 4: this.weakOptions(4) },
+      immune: this.extra ? this.immuneOptions() : []
     };
   };
 
   QwillionQuiz.prototype._hasMoves = function () {
     try { this._needMoves(); return true; } catch (err) { return false; }
+  };
+
+  // Types with enough answers for a weakness (2x or 4x) or immunity question.
+  QwillionQuiz.prototype._matchupOptions = function (specFor) {
+    var self = this;
+    return this.allTypes.map(function (t) {
+      return { key: t, label: titleCase(t), count: self.buildQuestion(specFor(t)).poolIds.length };
+    }).filter(function (t) { return t.count >= MATCHUP_POOL_MIN; });
+  };
+  QwillionQuiz.prototype.weakOptions = function (times) {
+    return this._matchupOptions(function (t) { return { kind: "weak", type: t, times: times }; });
+  };
+  QwillionQuiz.prototype.immuneOptions = function () {
+    return this._matchupOptions(function (t) { return { kind: "immune", type: t }; });
   };
 
   // A to Z, with how many Pokemon start with each.
@@ -1451,8 +1720,13 @@
     return this._dualPartnersOf(type);
   };
 
+  // Rolls again (the same kind) while a question has fewer than
+  // RANDOM_POOL_MIN answers: on a tiny one the Master Ball is easy to hit and
+  // the same few Pokémon keep coming up. The builder can still make one.
   QwillionQuiz.prototype.randomSpec = function (kind) {
-    return this._randomSpec(kind);
+    var spec = this._randomSpec(kind);
+    for (var i = 0; i < 60 && this.buildQuestion(spec).poolIds.length < RANDOM_POOL_MIN; i++) spec = this._randomSpec(spec.kind);
+    return spec;
   };
 
   // Preview of a spec for the builder: the question text, how many answers
@@ -1501,19 +1775,46 @@
   // A Master Ball answer for a built question, at random among the most
   // obscure answers and their near-ties (see MASTER_TIE_MARGIN), leaving out
   // taken (a Set or array of ids already used by other questions). rand: a
-  // 0-1 random source (default Math.random). Returns an id, or null for an
-  // empty pool.
-  QwillionQuiz.prototype._chooseMaster = function (generated, taken, rand) {
+  // 0-1 random source (default Math.random). recent (optional, masterMix
+  // rule): ids to avoid if there's anything else, nearest day first. Returns an id, or null for
+  // an empty pool.
+  QwillionQuiz.prototype._chooseMaster = function (generated, taken, rand, recent) {
     if (!generated.poolIds.length) return null;
-    var ids = masterCandidates(this._scorePool(generated.poolIds), taken instanceof Set ? taken : new Set(taken || []));
-    return ids[Math.floor((rand || Math.random)() * ids.length)];
+    rand = rand || Math.random;
+    var pool = this._scorePool(generated.poolIds);
+    var used = taken instanceof Set ? taken : new Set(taken || []);
+    var byId = this.byId;
+    var isNew = function (id) {
+      var p = byId.get(id);
+      return !!(p && p.region) || ((p && p.baseSpeciesId) || id) > LAST_OLDER_ID;
+    };
+    var mix = ruleOn("masterMix", this.rulesDate || releaseToday());
+    if (mix) {
+      var plain = pool.filter(function (e) {
+        var p = byId.get(e.id);
+        return !(p && p.baseSpeciesId && p.baseSpeciesId !== p.id && !p.region) && !used.has(e.id);
+      });
+      if (plain.length >= MASTER_MIX_FRESH_MIN) pool = plain;
+    }
+    var ids = mix
+      ? mixedMasterCandidates(pool, used, recent || [], isNew, rand)
+      : masterCandidates(pool, used);
+    return ids[Math.floor(rand() * ids.length)];
   };
 
   // For the builder: a fresh Master Ball answer for spec, not one of taken
-  // (the other questions' masters). Returns an id or null.
-  QwillionQuiz.prototype.pickMaster = function (spec, taken) {
-    return this._chooseMaster(this.buildQuestion(spec), taken);
+  // (the other questions' masters), and not one of recent (nearby days')
+  // if it can be helped. Returns an id or null.
+  QwillionQuiz.prototype.pickMaster = function (spec, taken, recent) {
+    return this._chooseMaster(this.buildQuestion(spec), taken, null, recent);
   };
+
+  // Whether the API kept a question's Master Ball to itself (master: null).
+  // The game never makes up its own then: it isn't the one players are
+  // scored by. The ball for each throw comes from the API (setCatchBall).
+  function hiddenMaster(spec) {
+    return !!spec && spec.master === null;
+  }
 
   // The Master Ball answer a question in a run uses: the one its spec
   // stores if it's still a valid answer, else one from seed (a string; a
@@ -1526,12 +1827,13 @@
 
   // master (optional): the locked Master Ball answer; see MASTER_TIE_MARGIN.
   // Without it (and the lockedMaster rule on), one is picked at random.
-  QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs, master) {
+  // hidden: the Master Ball isn't known here (see hiddenMaster).
+  QwillionQuiz.prototype._toQuestionState = function (generated, picks, runs, master, hidden) {
     var crowd = ruleOn("crowdPicks", this.rulesDate || releaseToday());
     var bigPoolOnly = ruleOn("commonPool", this.rulesDate || releaseToday());
     var ballMix = ruleOn("ballMix", this.rulesDate || releaseToday());
     var pool = this._scorePool(generated.poolIds);
-    if (master == null && this._lockedMasterOn()) master = this._chooseMaster(generated);
+    if (master == null && !hidden && this._lockedMasterOn()) master = this._chooseMaster(generated);
     var blended = blendPicks(pool, picks, runs, crowd);
     // namedSlots: once today's picks count toward the score at all, an
     // answer nobody has given takes up 1 - (players' share of the score /
@@ -1542,6 +1844,13 @@
         ids: new Set(pool.filter(function (e) { return picks[e.id] > 0; }).map(function (e) { return e.id; })),
         share: 1 - playerWeight(runs) / PLAYER_WEIGHT_MAX
       };
+      if (ruleOn("steadyMix", this.rulesDate || releaseToday())) {
+        var full = Math.pow(playerWeight(runs) / PLAYER_WEIGHT_MAX, STEADY_MIX_CURVE);
+        named.ceiling = {};
+        Object.keys(BALL_MIX_CEILING).forEach(function (k) {
+          named.ceiling[k] = BALL_MIX_CEILING[k] + (STEADY_MIX_CEILING[k] - BALL_MIX_CEILING[k]) * full;
+        });
+      }
     }
     return {
       kind: generated.kind,
@@ -1550,7 +1859,8 @@
       checker: generated.checker,
       detail: generated.detail,
       wrongMessage: generated.wrongMessage,
-      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master, ballMix, named),
+      tierByPokemonId: assignPoolTiers(blended, crowd ? commonPicks(pool, picks, runs, bigPoolOnly) : null, master, ballMix, named, hidden),
+      masterHidden: !!hidden,
       scored: blended,
       poolSize: pool.length
     };
@@ -1626,9 +1936,10 @@
     for (var i = 0; i < length; i++) {
       if (specs) {
         var built = this.buildQuestion(specs[i]);
-        var master = locked ? this._runMaster(built, specs[i], masters, date ? "master:" + date + ":" + i : null) : null;
+        var hidden = locked && hiddenMaster(specs[i]);
+        var master = locked && !hidden ? this._runMaster(built, specs[i], masters, date ? "master:" + date + ":" + i : null) : null;
         if (master != null) masters.add(master);
-        questions.push(this._toQuestionState(built, picks && picks[i], runs, master));
+        questions.push(this._toQuestionState(built, picks && picks[i], runs, master, hidden));
         continue;
       }
       var attempts = 0;
@@ -1746,11 +2057,22 @@
     };
   };
 
+  // Time ran out (timedRuns rule): the question scores nothing and leaves a
+  // gap on the team, so every question keeps its place. Call advanceRun()
+  // after it, as after a guess.
+  QwillionQuiz.prototype.missRun = function () {
+    if (!this.run) throw new Error("No active run");
+    var missed = { miss: true, pokemon: null, tierKey: null, tierPoints: 0 };
+    this.run.team.push(missed);
+    return missed;
+  };
+
   // Puts back a catch saved from an earlier visit (today's daily, after a
   // reload), keeping the ball it was caught in: { id, tierKey, detail }.
   // Call advanceRun() after it, as after a guess.
   QwillionQuiz.prototype.restoreCatch = function (saved) {
     if (!this.run) throw new Error("No active run");
+    if (saved.miss) return this.missRun();
     var pokemon = this.byId.get(saved.id);
     var tier = TIER_DEFS.filter(function (t) { return t.key === saved.tierKey; })[0];
     if (!pokemon || !tier) throw new Error("Bad saved catch");
@@ -1763,14 +2085,63 @@
       tierSprite: tier.sprite,
       tierDescription: tier.description,
       tierColor: tier.color,
-      spriteUrl: spriteUrl(pokemon.id),
-      firstCatch: !!saved.firstCatch
+      spriteUrl: saved.shiny ? shinySpriteUrl(pokemon.id) : spriteUrl(pokemon.id),
+      firstCatch: !!saved.firstCatch,
+      shiny: !!saved.shiny
     };
     if (saved.firstCatch) caught.tierDescription = FIRST_CATCH_DESCRIPTION;
+    this._noteBall(this.run.questions[this.run.index], pokemon.id, tier);
     this.run.usedPokemonIds.add(pokemon.id);
     this.run.team.push(caught);
     this.run.score += tier.points;
     return caught;
+  };
+
+  // With the Master Ball hidden, the ball a catch really got (from the API) is
+  // the only one known for sure, so the end screen's answers show it.
+  QwillionQuiz.prototype._noteBall = function (state, id, tier) {
+    if (!state || !state.masterHidden) return;
+    state.tierByPokemonId.set(id, tier);
+    if (tier.key === "master") state.masterFound = true;
+  };
+
+  // Whether the question being answered needs its ball from the API.
+  QwillionQuiz.prototype.ballHidden = function () {
+    var state = this.run && this.run.questions[this.run.index];
+    return !!(state && state.masterHidden);
+  };
+
+  // Puts the run's latest catch in the ball the API says it was. Call it
+  // before markFirstCatch and advanceRun. Returns the (updated) catch.
+  QwillionQuiz.prototype.setCatchBall = function (tierKey) {
+    var caught = this.run && this.run.team[this.run.team.length - 1];
+    var tier = TIER_DEFS.filter(function (t) { return t.key === tierKey; })[0];
+    if (!caught || !tier) return caught || null;
+    this.run.score += tier.points - caught.tierPoints;
+    caught.tierKey = tier.key;
+    caught.tierPoints = tier.points;
+    caught.tierLabel = tier.label;
+    caught.tierSprite = tier.sprite;
+    caught.tierDescription = tier.description;
+    caught.tierColor = tier.color;
+    this._noteBall(this.run.questions[this.run.index], caught.pokemon.id, tier);
+    return caught;
+  };
+
+  // Swaps the run's latest catch for the one the API already has for this
+  // question (it was answered before, and only the first answer counts).
+  // Returns the new catch, or null if that Pokemon can't go here.
+  QwillionQuiz.prototype.replaceCatch = function (id, tierKey) {
+    var run = this.run;
+    var state = run && run.questions[run.index];
+    var pokemon = this.byId.get(id);
+    var last = run && run.team[run.team.length - 1];
+    if (!last || !pokemon || !state.checker(pokemon)) return null;
+    if (id !== last.pokemon.id && run.usedPokemonIds.has(id)) return null;
+    run.team.pop();
+    run.usedPokemonIds.delete(last.pokemon.id);
+    run.score -= last.tierPoints;
+    return this.restoreCatch({ id: id, tierKey: tierKey, detail: state.detail(pokemon) });
   };
 
   // For the answers on the end screen: question index (0-based) of the run
@@ -1783,6 +2154,8 @@
     return {
       text: state.text,
       poolSize: state.poolSize,
+      // Not known yet, and not caught by this player: say so.
+      masterHidden: !!state.masterHidden && !state.masterFound,
       popular: state.scored.slice()
         .sort(function (a, b) { return a.popularityScore - b.popularityScore || a.id - b.id; })
         .map(function (e) { return e.id; }),
@@ -1830,6 +2203,18 @@
   // answer search).
   QwillionQuiz.normalizeName = normalizeName;
 
+  // Every Pokemon in list whose name starts with what's typed, in Pokédex
+  // order: "a" gives all the A's, "ar" only those starting with Ar. Forms go
+  // by their own name (Alolan Raichu is an A), in their species' place.
+  QwillionQuiz.matchNames = function (list, raw) {
+    var key = normalizeName(raw || "");
+    if (!key) return [];
+    var species = function (p) { return p.baseSpeciesId || p.id; };
+    return list.filter(function (p) {
+      return normalizeName(p.name).indexOf(key) === 0;
+    }).sort(function (a, b) { return species(a) - species(b) || a.id - b.id; });
+  };
+
   // First catches (firstCatch rule): an answer nobody had given yet today
   // for that question. count and total come from the API after the answer
   // is recorded (that Pokemon's count, and every answer to the question,
@@ -1865,6 +2250,19 @@
     return caught;
   };
   QwillionQuiz.spriteUrl = spriteUrl;
+  QwillionQuiz.shinySpriteUrl = shinySpriteUrl;
+
+  // Shinies (shinies rule): rolls whether a catch in this ball is shiny, and
+  // if so marks it and swaps in the shiny sprite. Returns the catch.
+  QwillionQuiz.rollShiny = function (caught, date) {
+    if (!ruleOn("shinies", date || releaseToday())) return caught;
+    var tier = tierDefByKey(caught.tierKey);
+    if (tier && tier.shinyOdds && Math.random() < 1 / tier.shinyOdds) {
+      caught.shiny = true;
+      caught.spriteUrl = shinySpriteUrl(caught.pokemon.id);
+    }
+    return caught;
+  };
   // Whether a rule in RULES_FROM is on for a daily's date (default: today).
   QwillionQuiz.ruleOn = function (rule, date) { return ruleOn(rule, date || releaseToday()); };
 
@@ -1891,6 +2289,8 @@
   QwillionQuiz.badgesForScore = function (score) {
     return QwillionQuiz.BADGES.filter(function (b) { return score >= b.minScore; }).length;
   };
+  // How long each question gives you (timedRuns rule), unless Easy mode is on.
+  QwillionQuiz.QUESTION_SECONDS = 30;
   QwillionQuiz.playerWeight = playerWeight; // share of scoring given to player picks
   QwillionQuiz.allTimeWeight = allTimeWeight; // share of scoring given to all-time picks, before evidence
   window.QwillionQuiz = QwillionQuiz;

@@ -3,18 +3,22 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://qwillion-api.qwillion-api.workers.dev https://pokeapi.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; frame-src https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://qwillion-api.qwillion-api.workers.dev https://pokeapi.co https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'" />
 <title>Qwillion: the daily route</title>
 <link rel="icon" href="assets/qwilfish.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/styles.css?v=35" />
+<link rel="stylesheet" href="css/styles.css?v=46" />
 </head>
 <body>
 
 <button class="menu-trigger" id="menuTrigger" aria-label="Open menu">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+</button>
+
+<button class="menu-trigger profile-trigger" id="profileTrigger" aria-label="Open profile" hidden>
+  <img id="profileTriggerImg" src="assets/qwilfish.png" alt="" />
 </button>
 
 <main class="page">
@@ -25,7 +29,7 @@
 
   <section class="stage">
     <div id="mainView">
-      <h2 class="dive-heading">Head out</h2>
+      <h2 class="dive-heading" id="diveHeading">Head out</h2>
       <p class="dive-sub" id="diveSub">Catch six Pok&eacute;mon to build today's team. No repeats.</p>
 
       <aside class="team-rail" id="teamRail" aria-label="Your team so far">
@@ -35,10 +39,14 @@
 
       <article class="quiz-card" id="runQuizCard" aria-busy="true">
         <p class="quiz-kicker" id="runProgress">Question 1 of 6</p>
+        <div class="run-timer" id="runTimer" role="timer" aria-label="Time left" hidden>
+          <span class="run-timer-bar" aria-hidden="true"><span class="run-timer-fill" id="runTimerFill"></span></span>
+          <span class="run-timer-text" id="runTimerText"></span>
+        </div>
         <h3 class="quiz-question" id="runQuestion">Loading a question&hellip;</h3>
 
         <form class="quiz-form" id="runForm" autocomplete="off">
-          <input type="text" id="runInput" class="quiz-input" placeholder="Name a Pok&eacute;mon&hellip;" aria-label="Your guess" />
+          <input type="text" id="runInput" class="quiz-input" placeholder="Name a Pok&eacute;mon&hellip;" aria-label="Your guess" autocapitalize="off" spellcheck="false" />
           <button type="submit" class="quiz-submit" id="runSubmit">Throw</button>
         </form>
 
@@ -48,6 +56,7 @@
 
       </article>
 
+      <button type="button" class="quiz-next past-back" id="pastBack" hidden>Back to today's route</button>
       <section class="team-reveal" id="teamReveal" hidden>
         <p class="quiz-kicker">Your team</p>
         <h3 class="team-reveal-heading" id="nextDive" hidden></h3>
@@ -59,7 +68,8 @@
           <p class="team-score-sub"><span id="teamScoreValue">0</span> pts &middot; <span id="teamScoreDepth">0 steps</span></p>
           <p class="team-score-next" id="teamScoreNext"></p>
         </div>
-        <button type="button" class="quiz-next share-btn" id="shareBtn" hidden>Share your team &#8599;</button>
+        <section class="quiz-card score-curve" id="scoreCurve" aria-labelledby="scoreCurveTitle" hidden></section>
+        <button type="button" class="quiz-next share-btn" id="shareBtn" hidden>Share your team</button>
         <section class="quiz-card run-answers" id="runAnswers" hidden aria-labelledby="runAnswersTitle">
           <p class="quiz-kicker" id="runAnswersTitle">The answers</p>
           <div class="answers-tabs" id="answersTabs" role="tablist" aria-label="Question"></div>
@@ -77,7 +87,7 @@
           <datalist id="answersNames"></datalist>
           <div class="answers-result" id="answersResult" aria-live="polite"></div>
         </section>
-        <button type="button" class="quiz-next" id="playAgainBtn">New team &#8635;</button>
+        <button type="button" class="quiz-next" id="playAgainBtn">New team</button>
       </section>
     </div>
 
@@ -94,14 +104,17 @@
       <button class="dialog-close" id="menuClose" aria-label="Close menu">&times;</button>
     </div>
     <hr class="rule" />
-    <nav class="menu-nav">
-      <a href="#" id="navMainView" aria-current="page"><span class="symbol">&#9679;</span>Daily route</a>
-      <a href="#" id="navPartner" class="nav-partner"><img id="navPartnerFish" class="nav-fish" src="assets/qwilfish.png" alt="" />Partner</a>
-      <a href="#" id="navSettings"><span class="symbol">&#9881;</span>Settings</a>
-      <a href="#" id="navUpdates" class="nav-updates"><span class="symbol">&#9998;</span>Updates<span class="nav-dot" id="updatesDot" hidden aria-label="new"></span></a>
+    <nav class="menu-nav ds-menu">
+      <a href="#" id="navMainView" aria-current="page"><span class="ds-label">Daily route</span></a>
+      <a href="#" id="navPokedex" class="nav-pokedex" hidden><span class="ds-label">Pok&eacute;dex</span></a>
+      <a href="#" id="navProfile" hidden><span class="ds-label">Profile</span></a>
+      <a href="#" id="navPartner" class="nav-partner"><img id="navPartnerFish" class="nav-fish" src="assets/qwilfish.png" alt="" /><span class="ds-label">Partner</span></a>
+      <a href="#" id="navSettings"><span class="ds-label">Settings</span></a>
+      <a href="#" id="navUpdates" class="nav-updates"><span class="ds-label">Updates</span><span class="nav-dot" id="updatesDot" hidden aria-label="new"></span></a>
+      <a href="#" id="navCredits"><span class="ds-label">Credits</span></a>
     </nav>
-    <p class="menu-footer">Qwillion is a fan-made, non-commercial project. Pok&eacute;mon data via PokeAPI. Catch rarity is estimated from Bulbapedia's 2026 most/least-visited article rankings, Google Trends search interest (via poke-trends.com, generation-bias corrected), and a 2019 favorite-Pok&eacute;mon survey. Badge sprites from the Pok&eacute;mon HeartGold/SoulSilver badge case, ripped by Kyo Wolf (The Spriters Resource). New Bark Town and Route 29 maps from Pok&eacute;mon HeartGold/SoulSilver, via the Bulbagarden Archives. Not affiliated with Nintendo, Game Freak, or The Pok&eacute;mon Company.</p>
-    <p class="menu-footer">Privacy: your daily answers are saved with a random ID your browser makes, to show how other players answered and to tune catch rarity. No accounts, no cookies, no ads. Your network address is only used, in scrambled form, to limit spam.</p>
+    <p class="menu-footer">Qwillion is a fan-made, non-commercial project, not affiliated with Nintendo, Creatures Inc., GAME FREAK inc. or The Pok&eacute;mon Company. Sources for the art are in Credits.</p>
+    <p class="menu-footer">Privacy: your daily answers and score are saved with a random ID your browser makes, to show how other players answered and scored and to tune catch rarity. Accounts are optional. No cookies, no ads. Your network address is only used, in scrambled form, to limit spam. <a href="privacy.html" target="_blank" rel="noopener">Full privacy policy</a></p>
   </div>
 </dialog>
 
@@ -111,10 +124,17 @@
     <h2>Settings</h2>
     <hr class="rule" />
     <div class="pref-list">
+      <label class="pref" id="easyModePref" hidden>
+        <span class="pref-copy">
+          <span class="pref-label">Easy mode</span>
+          <span class="pref-desc">No timer, but your score doesn't count toward the score curve. Turning it on partway makes the whole run an easy one.</span>
+        </span>
+        <span class="toggle"><input type="checkbox" id="easyModeToggle" /><span class="track"><span class="thumb"></span></span></span>
+      </label>
       <label class="pref">
         <span class="pref-copy">
           <span class="pref-label">Reduce motion</span>
-          <span class="pref-desc">Turns off glow pulses and transitions.</span>
+          <span class="pref-desc">Turns off most of the animations.</span>
         </span>
         <span class="toggle"><input type="checkbox" id="reduceMotionToggle" /><span class="track"><span class="thumb"></span></span></span>
       </label>
@@ -129,13 +149,65 @@
   </div>
 </dialog>
 
+<dialog id="creditsDialog" class="settings-dialog" aria-labelledby="creditsTitle">
+  <div class="settings-panel credits">
+    <button class="dialog-close" id="creditsClose" aria-label="Close credits">&times;</button>
+    <h2 id="creditsTitle">Credits</h2>
+    <hr class="rule" />
+    <p>Qwillion is made by <a href="https://github.com/mikupuff" target="_blank" rel="noopener">mikupuff</a>. It's a free, non-commercial fan project.</p>
+
+    <h3>Pok&eacute;mon</h3>
+    <p>Pok&eacute;mon, its characters, names, sprites, artwork and maps are &copy; Nintendo, Creatures Inc. and GAME FREAK inc. Pok&eacute;mon is a trademark of Nintendo. Qwillion isn't affiliated with, endorsed by or sponsored by any of them, or by The Pok&eacute;mon Company.</p>
+
+    <h3>Art</h3>
+    <ul>
+      <li>Pok&eacute;mon sprites and artwork and the Pok&eacute; Balls: <a href="https://github.com/PokeAPI/sprites" target="_blank" rel="noopener">Pok&eacute;API sprites</a></li>
+      <li>Badges: Pok&eacute;mon HeartGold and SoulSilver, ripped by Kyo Wolf, from <a href="https://www.spriters-resource.com/" target="_blank" rel="noopener">The Spriters Resource</a></li>
+      <li>New Bark Town and Route 29 maps: Pok&eacute;mon HeartGold and SoulSilver, from the <a href="https://archives.bulbagarden.net/" target="_blank" rel="noopener">Bulbagarden Archives</a></li>
+      <li>Font: <a href="https://fonts.google.com/specimen/VT323" target="_blank" rel="noopener">VT323</a> by Peter Hull, &copy; 2011 The VT323 Project Authors, under the <a href="https://openfontlicense.org/" target="_blank" rel="noopener">SIL Open Font License 1.1</a></li>
+    </ul>
+
+    <h3>Inspiration</h3>
+    <p><a href="https://krillion.io/" target="_blank" rel="noopener">Krillion</a>, the daily trivia game by kp. Qwillion is a separate fan game and isn't affiliated with it.</p>
+
+    <details>
+      <summary>Pok&eacute;API license</summary>
+        <p>Copyright (c) &copy; 2013&ndash;2023 Paul Hallett and Pok&eacute;API contributors (https://github.com/PokeAPI/pokeapi#contributing). Pok&eacute;mon and Pok&eacute;mon character names are trademarks of Nintendo.</p>
+        <p>All rights reserved.</p>
+        <p>Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:</p>
+        <p>&bull; Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.</p>
+        <p>&bull; Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.</p>
+        <p>&bull; Neither the name of Pok&eacute;API nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.</p>
+        <p>THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot; AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</p>
+    </details>
+  </div>
+</dialog>
+
 <dialog id="partnerDialog" class="settings-dialog" aria-labelledby="partnerTitle">
   <div class="settings-panel">
     <button class="dialog-close" id="partnerClose" aria-label="Close partner">&times;</button>
     <h2 id="partnerTitle">Partner</h2>
     <hr class="rule" />
-    <p class="pref-desc partner-desc">Walking with <span id="skinCurrent">Qwilfish</span>. Partners will unlock with daily streaks. For now they're all open.</p>
+    <p class="pref-desc partner-desc">Walking with <span id="skinCurrent">Qwilfish</span>. <span id="partnerNote"></span></p>
     <div class="skin-picker" id="skinPicker" role="radiogroup" aria-labelledby="partnerTitle"></div>
+  </div>
+</dialog>
+
+<dialog id="profileDialog" class="settings-dialog profile-dialog" aria-labelledby="profileTitle">
+  <div class="settings-panel">
+    <button class="dialog-close" id="profileClose" aria-label="Close profile">&times;</button>
+    <h2 id="profileTitle">Profile</h2>
+    <hr class="rule" />
+    <div id="profileBody"></div>
+  </div>
+</dialog>
+
+<dialog id="pokedexDialog" class="settings-dialog pokedex-dialog" aria-labelledby="pokedexTitle">
+  <div class="settings-panel">
+    <button class="dialog-close" id="pokedexClose" aria-label="Close Pok&eacute;dex">&times;</button>
+    <h2 id="pokedexTitle">Pok&eacute;dex</h2>
+    <hr class="rule" />
+    <div id="pokedexBody"></div>
   </div>
 </dialog>
 
@@ -143,7 +215,7 @@
   <div class="updates-panel">
     <div class="menu-header">
       <div>
-        <p class="eyebrow small">QWILLION <span class="beta-chip">beta</span></p>
+        <p class="eyebrow small">QWILLION</p>
         <h2 id="updatesTitle">Updates</h2>
       </div>
       <button class="dialog-close" id="updatesClose" aria-label="Close updates">&times;</button>
@@ -169,8 +241,8 @@
   </div>
 </dialog>
 
-<script src="js/config.js?v=3"></script>
-<script src="js/playtest.js?v=1"></script>
+<script src="js/config.js?v=6"></script>
+<script src="js/playtest.js?v=3"></script>
 <script src="js/route-bg.js?v=7"></script>
 <script src="data/pokemon-stats.js?v=3"></script>
 <script src="data/popularity-survey-2019.js"></script>
@@ -179,14 +251,18 @@
 <script src="data/pokemon-extra.js?v=2"></script>
 <script src="data/pokemon-lists.js?v=3"></script>
 <script src="data/pokemon-moves.js?v=1"></script>
-<script src="js/quiz.js?v=35"></script>
+<script src="js/quiz.js?v=43"></script>
 <script src="js/catch-anim.js?v=8"></script>
-<script src="js/catch-screen.js?v=3"></script>
-<script src="js/run-quiz-ui.js?v=45"></script>
-<script src="js/share.js?v=3"></script>
-<script src="js/skins.js?v=4"></script>
-<script src="data/updates.js?v=19"></script>
-<script src="js/updates.js?v=3"></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/catch-screen.js?v=5"></script>
+<script src="js/suggest.js?v=2"></script>
+<script src="js/curve.js?v=3"></script>
+<script src="js/run-quiz-ui.js?v=53"></script>
+<script src="js/share.js?v=9"></script>
+<script src="js/profile.js?v=8"></script>
+<script src="js/pokedex.js?v=5"></script>
+<script src="js/skins.js?v=7"></script>
+<script src="data/updates.js?v=21"></script>
+<script src="js/updates.js?v=4"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>

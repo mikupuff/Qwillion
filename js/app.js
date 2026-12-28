@@ -32,9 +32,11 @@
     navTo("navMainView", null);
     navTo("navPartner", "partnerDialog");
     navTo("navSettings", "settingsDialog");
+    navTo("navCredits", "creditsDialog");
 
     // Close button and backdrop click for the dialogs opened from the menu.
-    [["partnerDialog", "partnerClose"], ["settingsDialog", "settingsClose"]].forEach(function (ids) {
+    [["partnerDialog", "partnerClose"], ["settingsDialog", "settingsClose"],
+      ["creditsDialog", "creditsClose"]].forEach(function (ids) {
       var dialog = document.getElementById(ids[0]);
       var close = document.getElementById(ids[1]);
       if (!dialog || !close) return;
@@ -67,6 +69,18 @@
     highContrastToggle.addEventListener("change", function () {
       document.body.setAttribute("data-contrast", highContrastToggle.checked ? "high" : "normal");
       try { localStorage.setItem("qwillion:highContrast", String(highContrastToggle.checked)); } catch (e) {}
+    });
+  }
+
+  // Easy mode: no timer, and the score stays out of the curve
+  // (js/run-quiz-ui.js). Offered once the timer is out (timedRuns rule).
+  var easyModeToggle = document.getElementById("easyModeToggle");
+  if (easyModeToggle) {
+    document.getElementById("easyModePref").hidden = !window.QwillionQuiz.ruleOn("timedRuns");
+    try { easyModeToggle.checked = localStorage.getItem("qwillion:easyMode") === "true"; } catch (e) {}
+    easyModeToggle.addEventListener("change", function () {
+      try { localStorage.setItem("qwillion:easyMode", String(easyModeToggle.checked)); } catch (e) {}
+      if (window.QwillionRun) window.QwillionRun.easyChanged();
     });
   }
 

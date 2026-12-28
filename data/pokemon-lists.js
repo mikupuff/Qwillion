@@ -1,4 +1,4 @@
-// Hand-made lists for the "category" and "trainer" questions, by game id
+// Lists for the "category" and "trainer" questions, by game id
 // (National Dex number, or a form's id from data/pokemon-stats.js).
 //
 // Categories count every form of a listed species (Hisuian Typhlosion is a

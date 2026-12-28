@@ -19,6 +19,28 @@
 // Players see a dot on the menu until they open the board after a new patch.
 window.QWILLION_UPDATES = [
   {
+    version: "1.0.0",
+    date: "2026-12-28",
+    title: "Qwillion 1.0!",
+    notes: [
+      { tag: "new", text: "You now get 30 seconds for each question; run out of time, and you don't catch anything!" },
+      { tag: "new", text: "Added Easy Mode in Settings, which turns the timer off, but your score won't count towards the daily curve." },
+      { tag: "new", text: "Added a daily score curve after you complete your run." },
+      { tag: "new", text: "Added Pokédex - keeps every Pokémon you've caught in a daily." },
+      { tag: "new", text: "Added Shiny Pokémon - The rarer the ball, the better your odds." },
+      { tag: "new", text: "Your profile shows your streak, stats and a calendar of past dailies. Tap a day you played to see its results." },
+      { tag: "new", text: "Sign in with Google to keep your progress on any device. (Fully optional)" },
+      { tag: "new", text: "Pokémon names are now suggested as you type and show whether they're in your Pokédex when being searched." },
+      { tag: "new", text: "Added Credits page." },
+      { tag: "tweak", text: "Your partner can now be any Pokémon you've caught. If you'd already picked one, you keep it." },
+      { tag: "tweak", text: "Removed some of the more obscure stat, type and region questions." },
+      { tag: "tweak", text: "Master Balls are now picked from a wider range of Pokémon." },
+      { tag: "tweak", text: "If you didn't get the Master Ball answer today, it's revealed tomorrow." },
+      { tag: "fix", text: "Only your first answer to each question counts." },
+      { tag: "behind", text: "The server does less work per player, so the daily can handle more players." }
+    ]
+  },
+  {
     version: "0.8.1",
     date: "2026-12-11",
     notes: [

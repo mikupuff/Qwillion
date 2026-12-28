@@ -2,7 +2,8 @@
 // you copy it, download it, share it (where the device supports sharing
 // files), or post it on X (Twitter). Every share carries a message and the game's link.
 //
-// Used by js/run-quiz-ui.js: window.QwillionShare.open({ team, score, date }).
+// Used by js/run-quiz-ui.js: window.QwillionShare.open({ team, score, date, pastDay }).
+// pastDay ("December 8") is only for a past daily, opened from the profile.
 (function () {
   "use strict";
 
@@ -20,6 +21,7 @@
 
   var current = null;   // { team, score, date, text }
   var pngPromise = null;
+  var pngFile = null;   // the card as a File, once it's made
 
   document.getElementById("shareClose").addEventListener("click", function () { dialog.close(); });
   dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
@@ -36,7 +38,8 @@
 
   function shareText(info) {
     var badges = window.QwillionQuiz.badgesForScore(info.score);
-    var lead = info.date ? "Here's my team for today's Qwillion!" : "Here's my Qwillion team!";
+    var lead = info.pastDay ? "Here's my team from the " + info.pastDay + " Qwillion!"
+      : info.date ? "Here's my team for today's Qwillion!" : "Here's my Qwillion team!";
     return lead + " " + badges + "/8 badges, " + info.score + " pts.";
   }
 
@@ -49,6 +52,36 @@
     ctx.fillText(str, x + Math.max(2, size / 14), y + Math.max(2, size / 14));
     ctx.fillStyle = color;
     ctx.fillText(str, x, y);
+  }
+
+  // A shiny's name with a gold sparkle after it, centred together on cx and
+  // shrunk if the two don't fit in maxW.
+  function shinyName(ctx, name, cx, y, size, maxW) {
+    var nameW, starW, total;
+    for (;; size--) {
+      ctx.font = size + 'px "VT323", monospace';
+      nameW = ctx.measureText(name).width;
+      starW = size * 0.7;
+      total = nameW + 5 + starW;
+      if (total <= maxW || size <= 14) break;
+    }
+    var left = cx - total / 2;
+    text(ctx, name, left, y, size, "#eef8ff", "left");
+    var sx = left + nameW + 5 + starW / 2, sy = y - size * 0.3;
+    star(ctx, sx + 2, sy + 2, starW / 2, "#04101f");
+    star(ctx, sx, sy, starW / 2, "#ffe36e");
+  }
+
+  // The four-pointed shiny sparkle, r from its middle to a point.
+  function star(ctx, x, y, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (var i = 0; i < 8; i++) {
+      var d = i % 2 ? r * 0.36 : r, a = i * Math.PI / 4;
+      ctx.lineTo(x + Math.sin(a) * d, y - Math.cos(a) * d);
+    }
+    ctx.closePath();
+    ctx.fill();
   }
 
   // A panel with the site's stepped pixel frame.
@@ -65,8 +98,8 @@
     var earned = window.QwillionQuiz.badgesForScore(info.score);
     var images = [loadImage("assets/route/new-bark-route-29.png"), loadImage("assets/qwilfish.png")];
     info.team.forEach(function (m) {
-      images.push(loadImage(m.spriteUrl, true));
-      images.push(loadImage(m.tierSprite));
+      images.push(m.miss ? null : loadImage(m.spriteUrl, true));
+      images.push(m.miss ? null : loadImage(m.tierSprite));
     });
     badges.forEach(function (b, i) { images.push(loadImage(i < earned ? b.sprite : b.back)); });
     var fonts = document.fonts && document.fonts.load ? document.fonts.load('40px "VT323"').catch(function () {}) : null;
@@ -101,11 +134,18 @@
       info.team.forEach(function (m, i) {
         var x = left + i * (slotW + gap);
         frame(ctx, x, top, slotW, slotH, "#9fd8f5", "#0b2240");
+        if (m.miss) {
+          text(ctx, "\u2013", x + slotW / 2, top + 104, 72, "#9cc0dc", "center");
+          text(ctx, "Time's up", x + slotW / 2, top + 172, 30, "#9cc0dc", "center");
+          text(ctx, "+0", x + slotW / 2, top + 228, 22, "#f0d488", "center");
+          return;
+        }
         var sprite = imgs[2 + i * 2], ball = imgs[3 + i * 2];
         if (sprite) ctx.drawImage(sprite, x + (slotW - 144) / 2, top + 4, 144, 144);
         var name = m.pokemon.name;
         var size = name.length > 12 ? 24 : 30;
-        text(ctx, name, x + slotW / 2, top + 172, size, "#eef8ff", "center");
+        if (m.shiny) shinyName(ctx, name, x + slotW / 2, top + 172, size, slotW - 10);
+        else text(ctx, name, x + slotW / 2, top + 172, size, "#eef8ff", "center");
         ctx.font = '22px "VT323", monospace';
         var label = m.tierLabel.toUpperCase();
         var lw = ctx.measureText(label).width + 28;
@@ -187,26 +227,91 @@
     }, function () { say("Couldn't make the image."); });
   });
 
-  // X (Twitter) can't take an image from a link, so copy it first: then it's one paste.
-  xBtn.addEventListener("click", function () {
-    var url = "https://x.com/intent/post?text=" + encodeURIComponent(current.text) + "&url=" + encodeURIComponent(SITE_URL);
+  // Hand the card to the device's share sheet. Called straight from a click,
+  // with the file already made, so the browser still counts it as the
+  // player's own tap (Safari refuses to share otherwise).
+  function shareFile() {
+    if (!pngFile) return Promise.reject(new Error("no image"));
+    return navigator.share({ files: [pngFile], text: current.text + " " + SITE_URL });
+  }
+
+  function shareFailed(err) {
+    if (err && err.name === "AbortError") return;
+    clearTimeout(hintTimer);
+    say("Couldn't open sharing. Try Copy or Download.");
+  }
+
+  // Some apps take only the text from the share sheet and drop the image.
+  // There's no telling from here, so a few seconds after sharing, point to the
+  // way round it in case the image didn't make it.
+  var hintTimer = null;
+  function shareWithHint() {
+    clearTimeout(hintTimer);
+    var mine = current;
+    hintTimer = setTimeout(function () {
+      if (current === mine && dialog.open) {
+        say("No image in your post? Tap Copy image, then paste it in.");
+      }
+    }, 5000);
+    shareFile().catch(shareFailed);
+  }
+  dialog.addEventListener("close", function () { clearTimeout(hintTimer); });
+
+  // X (Twitter) can't take an image from a link, and no page may paste into
+  // another site. On phones, the share sheet hands the image and the message
+  // to the X (Twitter) app together. Elsewhere it's two clicks: the first
+  // copies the image (while this page still has focus, which copying needs),
+  // the second opens X (Twitter) for the player to paste it in.
+  var X_LABEL = xBtn.textContent;
+  var xReady = false; // image copied, next click opens X (Twitter)
+  var PASTE_KEY = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "\u2318V" : "Ctrl+V";
+
+  // Touch screens have no paste keys, so they're told to paste instead.
+  function pasteStep() { return touchDevice() ? "paste" : "press " + PASTE_KEY; }
+
+  function resetX() {
+    xReady = false;
+    xBtn.textContent = X_LABEL;
+  }
+
+  function xUrl() {
+    return "https://x.com/intent/post?text=" + encodeURIComponent(current.text) + "&url=" + encodeURIComponent(SITE_URL);
+  }
+
+  function openX(msg) {
+    var url = xUrl();
     var win = window.open(url, "_blank", "noopener");
+    if (win === null) {
+      statusEl.textContent = msg + " ";
+      var a = document.createElement("a");
+      a.href = url; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "Open X (Twitter)";
+      statusEl.appendChild(a);
+    } else {
+      say(msg);
+    }
+  }
+
+  xBtn.addEventListener("click", function () {
+    if (pngFile && canShareFiles() && touchDevice()) {
+      shareWithHint();
+      return;
+    }
+    if (xReady) {
+      resetX();
+      openX(touchDevice() ? "Paste it into your post to add the image." : "Press " + PASTE_KEY + " in your post to add the image.");
+      return;
+    }
     copyImage().then(function () {
-      say("Image copied: paste it into your post to add it.");
+      xReady = true;
+      xBtn.textContent = "Open X (Twitter), then " + pasteStep();
+      say("Image copied.");
     }, function () {
-      say(win === null ? "Your browser blocked the X (Twitter) window." : "Download the image to add it to your post.");
+      openX("Your browser won't copy images. Download the image to add it to your post.");
     });
   });
 
-  nativeBtn.addEventListener("click", function () {
-    pngPromise.then(function (blob) {
-      var file = new File([blob], fileName(), { type: "image/png" });
-      return navigator.share({ files: [file], text: current.text + " " + SITE_URL });
-    }).catch(function (err) {
-      if (err && err.name === "AbortError") return;
-      say("Couldn't open sharing. Try Copy or Download.");
-    });
-  });
+  nativeBtn.addEventListener("click", shareWithHint);
 
   function canShareFiles() {
     try {
@@ -215,20 +320,32 @@
     } catch (e) { return false; }
   }
 
+  function touchDevice() {
+    return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  }
+
   function open(info) {
-    current = { team: info.team, score: info.score, date: info.date || null };
+    current = { team: info.team, score: info.score, date: info.date || null, pastDay: info.pastDay || null };
     current.text = shareText(current);
     say("Drawing your card…");
     nativeBtn.hidden = !canShareFiles();
     [nativeBtn, copyBtn, downloadBtn, xBtn].forEach(function (b) { b.disabled = true; });
     dialog.showModal();
+    pngFile = null;
+    clearTimeout(hintTimer);
+    resetX();
     var drawn = draw(current);
     pngPromise = drawn.then(toPng);
-    pngPromise.catch(function () {}); // reported when a button needs it
-    drawn.then(function () {
+    var mine = current;
+    // Buttons wake up once the image file exists, not just the drawing, so
+    // every share has the image ready to go.
+    pngPromise.then(function (blob) {
+      if (current !== mine) return;
+      pngFile = new File([blob], fileName(), { type: "image/png" });
       say(current.text);
       [nativeBtn, copyBtn, downloadBtn, xBtn].forEach(function (b) { b.disabled = false; });
     }, function (err) {
+      if (current !== mine) return;
       console.warn("Qwillion: couldn't draw the share card.", err);
       say("Couldn't draw your card. " + current.text);
       xBtn.disabled = false;

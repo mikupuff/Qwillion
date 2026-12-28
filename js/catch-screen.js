@@ -7,6 +7,9 @@
   var FADE_MS = 220;
   var STAY_CAUGHT_MS = 2000; // after the result shows
   var STAY_MISS_MS = 1500;
+  var SPARKLES = 10;
+  var SPARKLE_MS = 1200;      // covers every star's delay and shiny-star in css/styles.css
+  var SPRITE_WAIT_MS = 1200;
 
   function reducedMotion() {
     return document.body.getAttribute("data-reduce-motion") === "true" ||
@@ -17,7 +20,42 @@
     return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
   }
 
-  // opts: { caught, name, spriteUrl, ballUrl, infoHtml }
+  // A shiny's entrance, before the ball is thrown: a flash and a ring of
+  // stars, like the games. Waits for the sprite to load (not for long), so
+  // the sparkle never plays on an empty stage.
+  function sparkle(stage, then) {
+    var img = stage.querySelector(".catch-sprite");
+    var started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      var burst = document.createElement("div");
+      burst.className = "shiny-burst";
+      burst.setAttribute("aria-hidden", "true");
+      for (var i = 0; i < SPARKLES; i++) {
+        var star = document.createElement("span");
+        var a = i * 2 * Math.PI / SPARKLES;
+        var far = i % 2 ? 30 : 44; // px on the 72px stage
+        star.style.setProperty("--x", Math.round(Math.sin(a) * far) + "px");
+        star.style.setProperty("--y", Math.round(-Math.cos(a) * far) + "px");
+        star.style.animationDelay = (i % 2 ? 180 : 0) + i * 25 + "ms";
+        burst.appendChild(star);
+      }
+      stage.classList.add("is-sparkling");
+      stage.appendChild(burst);
+      setTimeout(function () {
+        stage.classList.remove("is-sparkling");
+        burst.remove();
+        then();
+      }, SPARKLE_MS);
+    }
+    if (img.complete) { start(); return; }
+    img.addEventListener("load", start);
+    img.addEventListener("error", start);
+    setTimeout(start, SPRITE_WAIT_MS);
+  }
+
+  // opts: { caught, name, spriteUrl, ballUrl, infoHtml, shiny }
   // onReveal runs when the result shows; onDone once the page is back.
   // Returns false (showing nothing) when motion is reduced.
   function show(opts, onReveal, onDone) {
@@ -25,6 +63,7 @@
 
     var root = document.createElement("div");
     root.className = "catch-screen" + (opts.caught ? " is-caught-screen" : " is-miss-screen");
+    if (opts.shiny) root.classList.add("is-shiny");
     // Down in the route's tall grass (js/route-bg.js), when the map is ready.
     var backdrop = window.QwillionRoute && window.QwillionRoute.backdrop();
     if (backdrop) {
@@ -55,6 +94,12 @@
       stayTimer = setTimeout(close, opts.caught ? STAY_CAUGHT_MS : STAY_MISS_MS);
     }
 
+    // A tap during the sparkle has already skipped to the result.
+    function throwBall() {
+      if (revealed) return;
+      window.QwillionCatchAnim.play(root.querySelector(".catch-stage"), opts.caught, reveal);
+    }
+
     function close() {
       if (closed) return;
       closed = true;
@@ -82,7 +127,8 @@
       root.classList.add("is-in");
       setTimeout(function () {
         if (revealed) return;
-        window.QwillionCatchAnim.play(root.querySelector(".catch-stage"), opts.caught, reveal);
+        if (opts.shiny) sparkle(root.querySelector(".catch-stage"), throwBall);
+        else throwBall();
       }, FADE_MS);
     });
     return true;

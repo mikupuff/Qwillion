@@ -1,106 +1,139 @@
-// Partner skins: which Pokémon walks the route with you. It shows beside the QWILLION
-// heading, on the menu's Partner entry and as the tab icon, and is picked
-// in the Partner dialog (opened from the menu).
-// Skins will unlock with a daily streak (each skin's `streak` is the days
-// needed); until that's built, LOCKS_ON is false and every skin is open.
+// Your partner: the Pokémon that walks the route with you. It shows beside
+// the QWILLION heading, on the menu's Partner entry and as the tab icon, and
+// is picked in the Partner dialog (opened from the menu).
+//
+// From the dexPartners daily on (RULES_FROM in js/quiz.js) it can be any
+// Pokémon in your Pokédex (js/pokedex.js), shiny if you've caught it shiny.
+// Qwilfish is everyone's to start with, and the partner someone already had
+// stays theirs on that device. Before that daily, it's one of OLD_PARTNERS.
 (function () {
   "use strict";
 
-  var LOCKS_ON = false;
-  var STORAGE_KEY = "qwillion:skin";
+  var STORAGE_KEY = "qwillion:skin";            // Pokémon id
+  var SHINY_KEY = "qwillion:skinShiny";         // "1" for the shiny one
+  var KEPT_KEY = "qwillion:keptPartner";
   var DEFAULT_ID = 211;
+  var OLD_PARTNERS = [211, 129, 370, 118, 349, 456, 318, 746, 119, 458, 369, 320, 367, 603];
 
-  var SKINS = [
-    { id: 211, name: "Qwilfish", streak: 0 },
-    { id: 129, name: "Magikarp", streak: 0 },
-    { id: 370, name: "Luvdisc", streak: 2 },
-    { id: 118, name: "Goldeen", streak: 3 },
-    { id: 349, name: "Feebas", streak: 4 },
-    { id: 456, name: "Finneon", streak: 5 },
-    { id: 318, name: "Carvanha", streak: 7 },
-    { id: 746, name: "Wishiwashi", streak: 10 },
-    { id: 119, name: "Seaking", streak: 12 },
-    { id: 458, name: "Mantyke", streak: 14 },
-    { id: 369, name: "Relicanth", streak: 18 },
-    { id: 320, name: "Wailmer", streak: 21 },
-    { id: 367, name: "Huntail", streak: 30 },
-    { id: 603, name: "Eelektrik", streak: 50 }
-  ];
+  var names = {}, species = {};
+  ((window.QWILLION_POKEMON_STATS && window.QWILLION_POKEMON_STATS.pokemon) || []).forEach(function (p) {
+    names[p.id] = p.name;
+    species[p.id] = p.baseSpeciesId || p.id;
+  });
 
-  function spriteUrl(skin) {
-    if (skin.id === DEFAULT_ID) return "assets/qwilfish.png";
-    return "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon/" + skin.id + ".png";
+  function partner(id, shiny) {
+    return { id: id, shiny: !!shiny, name: (shiny ? "Shiny " : "") + (names[id] || "#" + id) };
   }
 
-  function byId(id) {
-    for (var i = 0; i < SKINS.length; i++) if (SKINS[i].id === id) return SKINS[i];
-    return null;
+  function spriteUrl(p) {
+    if (p.shiny) return window.QwillionQuiz.shinySpriteUrl(p.id);
+    if (p.id === DEFAULT_ID) return "assets/qwilfish.png";
+    return window.QwillionQuiz.spriteUrl(p.id);
   }
 
-  // Hooks up a streak later; for now there is no streak, so 0.
-  function currentStreak() { return 0; }
+  function dexOn() { return window.QwillionQuiz.ruleOn("dexPartners"); }
 
-  function isUnlocked(skin) {
-    return !LOCKS_ON || currentStreak() >= skin.streak;
+  function read(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function write(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ }
   }
 
-  function saved() {
-    var id = null;
-    try { id = Number(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
-    var skin = byId(id);
-    return skin && isUnlocked(skin) ? skin : byId(DEFAULT_ID);
+  // The partner picked before they came from the Pokédex: noted once, the
+  // first time this device sees the rule on (0 if none was picked).
+  function keptId() {
+    var noted = read(KEPT_KEY);
+    if (noted === null) {
+      noted = String(Number(read(STORAGE_KEY)) || 0);
+      write(KEPT_KEY, noted);
+    }
+    return Number(noted) || 0;
   }
 
-  function apply(skin) {
-    var url = spriteUrl(skin);
+  // Everyone who can be picked: Qwilfish, then Pokédex order, each shiny
+  // right after its usual self.
+  function choices() {
+    if (!dexOn()) return OLD_PARTNERS.map(function (id) { return partner(id); });
+    var caught = window.QwillionPokedex ? window.QwillionPokedex.caught() : {};
+    var ids = Object.keys(caught).map(Number);
+    [DEFAULT_ID, keptId()].forEach(function (id) { if (names[id] && ids.indexOf(id) === -1) ids.push(id); });
+    ids.sort(function (a, b) {
+      return (b === DEFAULT_ID) - (a === DEFAULT_ID) || species[a] - species[b] || a - b;
+    });
+    var out = [];
+    ids.forEach(function (id) {
+      out.push(partner(id));
+      if (caught[id] && caught[id].shiny) out.push(partner(id, true));
+    });
+    return out;
+  }
+
+  function current() {
+    var id = Number(read(STORAGE_KEY)), shiny = read(SHINY_KEY) === "1";
+    return choices().filter(function (p) { return p.id === id && p.shiny === shiny; })[0] || partner(DEFAULT_ID);
+  }
+
+  function apply(p) {
+    var url = spriteUrl(p);
     var logo = document.getElementById("heroFish");
-    if (logo) { logo.src = url; logo.title = skin.name; }
+    if (logo) { logo.src = url; logo.title = p.name; }
     var navFish = document.getElementById("navPartnerFish");
     if (navFish) navFish.src = url;
     var icon = document.querySelector('link[rel="icon"]');
     if (icon) icon.href = url;
-    var picker = document.getElementById("skinPicker");
-    if (picker) {
-      var buttons = picker.querySelectorAll(".skin-option");
-      for (var i = 0; i < buttons.length; i++) {
-        buttons[i].setAttribute("aria-checked", String(Number(buttons[i].dataset.id) === skin.id));
-      }
-    }
-    var current = document.getElementById("skinCurrent");
-    if (current) current.textContent = skin.name;
+    var name = document.getElementById("skinCurrent");
+    if (name) name.textContent = p.name;
+    document.querySelectorAll("#skinPicker .skin-option").forEach(function (btn) {
+      btn.setAttribute("aria-checked", String(Number(btn.dataset.id) === p.id && (btn.dataset.shiny === "1") === p.shiny));
+    });
+    // The profile shows the partner until an avatar is picked.
+    document.dispatchEvent(new CustomEvent("qwillion:partner"));
   }
 
-  function choose(skin) {
-    if (!isUnlocked(skin)) return;
-    try { localStorage.setItem(STORAGE_KEY, String(skin.id)); } catch (e) {}
-    apply(skin);
+  function choose(p) {
+    write(STORAGE_KEY, String(p.id));
+    write(SHINY_KEY, p.shiny ? "1" : "0");
+    apply(p);
   }
 
   function buildPicker() {
     var picker = document.getElementById("skinPicker");
     if (!picker) return;
-    SKINS.forEach(function (skin) {
-      var unlocked = isUnlocked(skin);
+    picker.replaceChildren.apply(picker, choices().map(function (p) {
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "skin-option" + (unlocked ? "" : " is-locked");
-      btn.dataset.id = skin.id;
+      btn.className = "skin-option";
+      btn.dataset.id = p.id;
+      if (p.shiny) btn.dataset.shiny = "1";
       btn.setAttribute("role", "radio");
-      btn.setAttribute("aria-label", skin.name + (unlocked ? "" : ", unlocks at a " + skin.streak + "-day streak"));
-      btn.title = unlocked ? skin.name : skin.name + " (" + skin.streak + "-day streak)";
-      btn.disabled = !unlocked;
+      btn.setAttribute("aria-label", p.name);
+      btn.title = p.name;
       var img = document.createElement("img");
-      img.src = spriteUrl(skin);
+      img.src = spriteUrl(p);
       img.alt = "";
       img.loading = "lazy";
       btn.appendChild(img);
-      btn.addEventListener("click", function () { choose(skin); });
-      picker.appendChild(btn);
-    });
+      if (p.shiny) {
+        var mark = document.createElement("span");
+        mark.className = "shiny-mark";
+        mark.setAttribute("aria-hidden", "true");
+        mark.textContent = "\u2726";
+        btn.appendChild(mark);
+      }
+      btn.addEventListener("click", function () { choose(p); });
+      return btn;
+    }));
+    var note = document.getElementById("partnerNote");
+    if (note) note.textContent = dexOn() ? "Catch a Pokémon in a daily route and it can walk with you." : "";
   }
 
-  buildPicker();
-  apply(saved());
+  // After the Pokédex changes: a new catch, or an account signing in.
+  function refresh() {
+    buildPicker();
+    apply(current());
+  }
 
-  window.QwillionSkins = { list: SKINS, current: saved, spriteUrl: spriteUrl };
+  window.QwillionSkins = { current: current, spriteUrl: spriteUrl, refresh: refresh };
+  refresh();
 })();

@@ -14,20 +14,47 @@ import "../../js/quiz.js";
 let quiz = null;
 const pools = new Map(); // question spec (canonical JSON) -> Set of valid Pokemon ids
 
+function getQuiz() {
+  return (quiz ||= new globalThis.QwillionQuiz({
+    stats: globalThis.QWILLION_POKEMON_STATS,
+    survey: globalThis.QWILLION_SURVEY_2019,
+    bulbapedia: globalThis.QWILLION_BULBAPEDIA_2026,
+    googletrends: globalThis.QWILLION_GOOGLETRENDS,
+    extra: globalThis.QWILLION_POKEMON_EXTRA,
+    lists: globalThis.QWILLION_POKEMON_LISTS,
+    moves: globalThis.QWILLION_POKEMON_MOVES,
+  }));
+}
+
+// Each question's ball for every answer, scored exactly as the game would
+// with the Master Balls known: one Map (pokemonId -> {key, ...}) per
+// question. questions are the stored ones, with their "master".
+export function ballsFor(questions, picks, runs, allTime, date) {
+  const q = getQuiz();
+  q.setAllTimePicks(allTime);
+  return q.dailyTiers(questions, picks, runs, date);
+}
+
+// Points a stored answer is worth: its ball's, or at least an Ultra Ball's for
+// a first catch that earns one. count and total are as /api/answers replies
+// (see QwillionQuiz.firstCatch). null if the ball isn't known.
+export function pointsFor(ballKey, count, total, date) {
+  const Quiz = globalThis.QwillionQuiz;
+  const points = (key) => Quiz.TIERS.find((t) => t.key === key)?.points ?? null;
+  const own = points(ballKey);
+  return own !== null && Quiz.firstCatch(count, total, date).ultra ? Math.max(own, points("ultra")) : own;
+}
+
+// Whether a daily has the timer, and so a score curve (see RULES_FROM in quiz.js).
+export function isTimed(date) {
+  return globalThis.QwillionQuiz.ruleOn("timedRuns", date);
+}
+
 // Valid Pokemon ids for a question, by its canonical key.
 function poolFor(key) {
   if (!pools.has(key)) {
-    quiz ||= new globalThis.QwillionQuiz({
-      stats: globalThis.QWILLION_POKEMON_STATS,
-      survey: globalThis.QWILLION_SURVEY_2019,
-      bulbapedia: globalThis.QWILLION_BULBAPEDIA_2026,
-      googletrends: globalThis.QWILLION_GOOGLETRENDS,
-      extra: globalThis.QWILLION_POKEMON_EXTRA,
-      lists: globalThis.QWILLION_POKEMON_LISTS,
-      moves: globalThis.QWILLION_POKEMON_MOVES,
-    });
     let ids = [];
-    try { ids = quiz.buildQuestion(JSON.parse(key)).poolIds; } catch { /* a broken spec accepts nothing */ }
+    try { ids = getQuiz().buildQuestion(JSON.parse(key)).poolIds; } catch { /* a broken spec accepts nothing */ }
     pools.set(key, new Set(ids));
   }
   return pools.get(key);
